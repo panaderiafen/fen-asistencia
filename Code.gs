@@ -1,5 +1,5 @@
 // ============================================================
-//  fën asistencia — Apps Script API v5.4.0  (2026-12-02)
+//  fën asistencia — Apps Script API v5.5.0  (2026-12-02)
 //
 //  Implementar como App web: ejecutar como Yo, acceso "Cualquier persona".
 //  El acceso público es necesario para que GitHub Pages pueda llamar al
@@ -23,6 +23,12 @@
 //     Nada se borra.
 //   - Bloqueo (LockService) en todas las escrituras.
 //
+//  v5.5.0: Jornada desde Sistema Fën. La ficha del trabajador en Sistema Fën
+//          envía horas semanales, horario pactado, ingreso y saldo inicial de
+//          vacaciones (setJornada, columna K "jornada"). Con eso se calcula el
+//          saldo de vacaciones (1,25 días hábiles por mes completo), que se ve en
+//          la tablet y en Sistema Fën. fichasJornada entrega a Sistema Fën las
+//          personas y los comprobantes firmados (enlace de Drive).
 //  v5.4.0: Vacaciones y cierre del 25.
 //   - Cada persona pide vacaciones desde "mis horas" (desde, hasta, comentario).
 //     Se cuentan días hábiles: lunes a viernes sin feriados (el sábado es
@@ -49,7 +55,7 @@
 //  Instalación (una vez): ver README.md → función instalarSeguridad().
 // ============================================================
 
-const VERSION = '5.4.0';
+const VERSION = '5.5.0';
 
 const SESION_ADMIN_DIAS   = 30;    // cuánto dura la sesión del panel en un dispositivo
 const SESION_TABLET_DIAS  = 400;   // la tablet queda autorizada ~1 año
@@ -62,7 +68,8 @@ const BLOQUEO_ADMIN_SEG   = 900;   // 15 min de bloqueo del panel
 const CORREO_ADMIN        = 'emmanuel.vepal@gmail.com';
 
 // Columnas de "trabajadores" (base 0)
-const T = { correo: 0, nombre: 1, tipo: 2, horasSemana: 3, valorHora: 4, activo: 5, admin: 6, pin: 7, dias: 8, horario: 9 };
+const T = { correo: 0, nombre: 1, tipo: 2, horasSemana: 3, valorHora: 4, activo: 5, admin: 6, pin: 7, dias: 8, horario: 9, jornada: 10 };
+// v5.5.0 · Columna K "jornada": JSON { ingreso, saldoInicial, saldoDesde, origen, en } que envía Sistema Fën
 // v5.3.0 · Columnas de "solicitudes" (base 0)
 const S = { id: 0, creada: 1, correo: 2, nombre: 3, registroId: 4, fecha: 5, entradaAntes: 6, salidaAntes: 7,
             entrada: 8, salida: 9, motivo: 10, estado: 11, respuesta: 12, resueltaPor: 13, resueltaEn: 14 };
@@ -110,6 +117,8 @@ const ACCIONES = {
   setPin:               { nivel: 'admin',   fn: setPin,          escribe: true },
   setDiasLaborales:     { nivel: 'admin',   fn: setDiasLaborales, escribe: true },
   setHorario:           { nivel: 'admin',   fn: setHorario,      escribe: true },
+  setJornada:           { nivel: 'admin',   fn: setJornada,      escribe: true },   // v5.5.0 · desde Sistema Fën
+  fichasJornada:        { nivel: 'admin',   fn: fichasJornada },                     // v5.5.0 · para Sistema Fën
   listarSolicitudes:    { nivel: 'admin',   fn: listarSolicitudes },
   resolverSolicitud:    { nivel: 'admin',   fn: resolverSolicitud, escribe: true },
   listarVacaciones:     { nivel: 'admin',   fn: () => ({ vacaciones: leerVacaciones() }) },
@@ -512,6 +521,7 @@ function adminDatos() {
       tienePin:      String(trab[i][T.pin]) !== '',
       diasLaborales: trab[i][T.dias] ? String(trab[i][T.dias]) : 'L-V',
       horario:       leerHorario(trab[i][T.horario]),   // v5.3.0
+      jornada:       leerJornada(trab[i][T.jornada]),   // v5.5.0
     });
   }
   const registros = getRegistros({}).registros.map(r => Object.assign({}, r, {
@@ -532,6 +542,8 @@ function adminDatos() {
   });
   const pendientes = leerSolicitudes().filter(x => x.estado === 'pendiente').length;   // v5.3.0
   const vacaciones = leerVacaciones();   // v5.4.0
+  const hoyD = formatDate(new Date());
+  workers.forEach(w => { w.saldo = saldoVacaciones(w.jornada, w.email, vacaciones, hoyD); });   // v5.5.0
   return { workers, registros, feriados, bonos, version: VERSION, solicitudesPendientes: pendientes,
            vacaciones, vacacionesPendientes: vacaciones.filter(v => v.estado === 'pedida').length, cierres: leerCierres() };
 }
@@ -667,10 +679,9 @@ function leerHorario(v) {
   } catch (e) { return {}; }
 }
 
-function setHorario(params) {
-  const fila = buscarTrabajador(params.email);
-  if (!fila) return { error: 'Trabajador no encontrado' };
-  const h = params.horario || {};
+// v5.5.0 · Revisa un horario { 1..7: 'HH:MM-HH:MM' } y lo deja limpio (lo usan setHorario y setJornada)
+function normHorario(h) {
+  h = h || {};
   const out = {};
   for (let d = 1; d <= 7; d++) {
     const t = String(h[d] || '').replace(/\s/g, '');
@@ -679,11 +690,115 @@ function setHorario(params) {
     if (calcHoras(t.slice(0, 5), t.slice(6)) <= 0) return { error: 'En el día ' + d + ' la salida debe ser después de la entrada.' };
     out[d] = t;
   }
+  return { horario: out };
+}
+
+function escribirHorario(numero, out) {
   hoja('trabajadores').getRange(1, T.horario + 1).setValue('horario');   // título de la columna J
-  const celda = hoja('trabajadores').getRange(fila.numero, T.horario + 1);
+  const celda = hoja('trabajadores').getRange(numero, T.horario + 1);
   celda.setNumberFormat('@');
   celda.setValue(Object.keys(out).length ? JSON.stringify(out) : '');
-  return { success: true, horario: out };
+}
+
+function setHorario(params) {
+  const fila = buscarTrabajador(params.email);
+  if (!fila) return { error: 'Trabajador no encontrado' };
+  if (leerJornada(fila.valores[T.jornada])) return { error: 'El horario de esta persona se edita en Sistema Fën (ficha del trabajador).' };   // v5.5.0
+  const n = normHorario(params.horario);
+  if (n.error) return n;
+  escribirHorario(fila.numero, n.horario);
+  return { success: true, horario: n.horario };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  v5.5.0 · Jornada y saldo de vacaciones (los datos vienen de Sistema Fën)
+// ═══════════════════════════════════════════════════════════
+//  Feriado legal: 15 días hábiles por año = 1,25 por mes completo trabajado.
+//  Saldo = saldo inicial (a la fecha "saldoDesde") + 1,25 por cada mes completo
+//  desde esa fecha − vacaciones autorizadas o firmadas que empiezan desde esa fecha.
+//  El feriado progresivo no se calcula: si alguien lo tiene, va sumado en el saldo inicial.
+const DIAS_POR_MES_VAC = 1.25;
+
+function leerJornada(v) {
+  if (!v) return null;
+  try {
+    const o = JSON.parse(String(v));
+    if (!o || !FECHA_RE.test(String(o.saldoDesde || ''))) return null;
+    return { ingreso: FECHA_RE.test(String(o.ingreso || '')) ? String(o.ingreso) : '', saldoInicial: Number(o.saldoInicial) || 0,
+             saldoDesde: String(o.saldoDesde), origen: String(o.origen || ''), en: String(o.en || '') };
+  } catch (e) { return null; }
+}
+
+// Meses completos entre dos fechas 'YYYY-MM-DD' (del 15-ene al 14-feb = 0; al 15-feb = 1; un 31 cuenta hasta el último día del mes)
+function mesesCompletos(desde, hasta) {
+  if (!FECHA_RE.test(desde) || !FECHA_RE.test(hasta) || hasta < desde) return 0;
+  const [a1, m1, d1] = desde.split('-').map(Number), [a2, m2, d2] = hasta.split('-').map(Number);
+  let m = (a2 - a1) * 12 + (m2 - m1);
+  const finMes2 = new Date(Date.UTC(a2, m2, 0)).getUTCDate();
+  if (d2 < Math.min(d1, finMes2)) m--;
+  return Math.max(0, m);
+}
+
+const red2 = x => Math.round(x * 100) / 100;
+
+function saldoVacaciones(jor, email, vacaciones, hoy) {
+  if (!jor) return null;
+  const meses = mesesCompletos(jor.saldoDesde, hoy);
+  const ganados = red2(meses * DIAS_POR_MES_VAC);
+  let tomados = 0, pedidos = 0;
+  vacaciones.forEach(v => {
+    if (v.email !== email || v.desde < jor.saldoDesde) return;
+    if (v.estado === 'autorizada' || v.estado === 'firmada') tomados += v.dias;
+    else if (v.estado === 'pedida') pedidos += v.dias;
+  });
+  return { inicial: jor.saldoInicial, desde: jor.saldoDesde, meses, ganados, tomados, pedidos,
+           saldo: red2(jor.saldoInicial + ganados - tomados) };
+}
+
+// Sistema Fën envía lo que dice el contrato: horas semanales, horario, ingreso y saldo inicial.
+function setJornada(params, ses) {
+  const fila = buscarTrabajador(params.email);
+  if (!fila) return { error: 'Esa persona no está en Asistencia.' };
+  const hs = Number(params.horasSemana);
+  if (!(hs > 0 && hs <= 45)) return { error: 'Las horas semanales deben estar entre 1 y 45.' };
+  const n = normHorario(params.horario);
+  if (n.error) return n;
+  const ingreso = String(params.ingreso || ''), saldoDesde = String(params.saldoDesde || '');
+  if (!FECHA_RE.test(ingreso)) return { error: 'Falta la fecha de ingreso.' };
+  if (!FECHA_RE.test(saldoDesde)) return { error: 'Falta la fecha del saldo inicial.' };
+  if (saldoDesde < ingreso) return { error: 'La fecha del saldo no puede ser antes del ingreso.' };
+  const si = Number(params.saldoInicial);
+  if (!(si >= 0 && si <= 200) || Math.round(si * 100) !== si * 100) return { error: 'Revise el saldo inicial (días hábiles, por ejemplo 7,5).' };
+  const antes = { horasSemana: fila.valores[T.horasSemana], horario: String(fila.valores[T.horario] || ''), jornada: String(fila.valores[T.jornada] || '') };
+  const jor = { ingreso, saldoInicial: si, saldoDesde, origen: 'Sistema Fën', en: formatDate(new Date()) + ' ' + formatTime(new Date()) };
+  const h = hoja('trabajadores');
+  h.getRange(fila.numero, T.horasSemana + 1).setValue(hs);
+  escribirHorario(fila.numero, n.horario);
+  h.getRange(1, T.jornada + 1).setValue('jornada');   // título de la columna K
+  const celda = h.getRange(fila.numero, T.jornada + 1);
+  celda.setNumberFormat('@');
+  celda.setValue(JSON.stringify(jor));
+  registrarHistorial('jornada', String(params.email), antes, { horasSemana: hs, horario: JSON.stringify(n.horario), jornada: JSON.stringify(jor) }, ses);
+  return { success: true, horario: n.horario, horasSemana: hs, jornada: leerJornada(JSON.stringify(jor)),
+           saldo: saldoVacaciones(leerJornada(JSON.stringify(jor)), String(params.email), leerVacaciones(), formatDate(new Date())) };
+}
+
+// Lo que Sistema Fën necesita para las fichas: personas (sin PIN ni valor hora), saldo y comprobantes firmados.
+function fichasJornada() {
+  const trab = hoja('trabajadores').getDataRange().getValues();
+  const vac = leerVacaciones(), hoy = formatDate(new Date());
+  const personas = [];
+  for (let i = 1; i < trab.length; i++) {
+    if (!trab[i][T.correo]) continue;
+    const email = String(trab[i][T.correo]), jor = leerJornada(trab[i][T.jornada]);
+    personas.push({ email, nombre: String(trab[i][T.nombre]), tipo: String(trab[i][T.tipo]), activo: String(trab[i][T.activo]) !== 'false',
+                    horasSemana: parseFloat(trab[i][T.horasSemana]) || 0, horario: leerHorario(trab[i][T.horario]),
+                    jornada: jor, saldo: saldoVacaciones(jor, email, vac, hoy) });
+  }
+  const comprobantes = vac.filter(v => v.estado === 'firmada' && v.archivoId).map(v => ({
+    id: v.id, email: v.email, desde: v.desde, hasta: v.hasta, dias: v.dias, subidoEn: v.subidoEn, archivoNombre: v.archivoNombre,
+    url: 'https://drive.google.com/file/d/' + v.archivoId + '/view' }));
+  return { success: true, version: VERSION, hoy, personas, comprobantes };
 }
 
 function hojaSolicitudes() {
@@ -762,7 +877,8 @@ function misHoras(p) {
   return {
     success: true, verToken,
     persona: { nombre: String(t[T.nombre]), tipo: String(t[T.tipo]), horasSemana: parseFloat(t[T.horasSemana]) || 0,
-               diasLaborales: t[T.dias] ? String(t[T.dias]) : 'L-V', horario: leerHorario(t[T.horario]) },
+               diasLaborales: t[T.dias] ? String(t[T.dias]) : 'L-V', horario: leerHorario(t[T.horario]),
+               saldo: saldoVacaciones(leerJornada(t[T.jornada]), email, leerVacaciones(), hoy) },   // v5.5.0
     lunes, domingo, hoy, lunesMinimo: minimo, lunesHoy, registros, solicitudes, feriados,
     vacaciones, feriadosProximos: todosFeriados.filter(f => f >= sumarDias(hoy, -30)),
   };

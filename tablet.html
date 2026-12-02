@@ -458,6 +458,10 @@
     .mh-card-cab h3 { margin: 0; }
     .mh-vac { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid rgba(245,237,215,0.08); font-size: 14px; }
     .mh-vac:first-of-type { border-top: none; }
+    .mh-saldo { padding: 4px 0 10px; font-size: 14px; }
+    .mh-saldo b { font-size: 22px; color: #f5edd7; margin-right: 4px; }
+    .mh-saldo span { color: rgba(245,237,215,0.55); }
+    .mh-saldo small { display: block; margin-top: 4px; font-size: 12px; color: rgba(245,237,215,0.45); line-height: 1.5; }
     .mh-vac .q { flex: 1; } .mh-vac .r { display: block; font-size: 12px; color: rgba(245,237,215,0.5); margin-top: 2px; }
     .mh-estado.autorizada, .mh-estado.firmada { color: #5dcaa5; } .mh-estado.anulada { color: rgba(245,237,215,0.4); }
     .vac-dias { background: rgba(93,202,165,0.12); color: #9fe1cb; border-radius: 10px; padding: 0.7rem 1rem; font-size: 15px; }
@@ -1061,10 +1065,14 @@ function pintarMisHoras() {
 
   const vacs = (d.vacaciones || []).slice().sort((a, b) => (a.desde < b.desde ? 1 : -1));
   const VAC_TXT = { pedida: 'pedida ⏳', autorizada: 'autorizada ✓', firmada: 'firmada ✓', rechazada: 'rechazada ✗', anulada: 'anulada' };
-  document.getElementById('mh-vacaciones').innerHTML = vacs.length ? vacs.map(v => `<div class="mh-vac"><span class="q">${fechaCorta(v.desde)} → ${fechaCorta(v.hasta)} · ${v.dias} días hábiles
+  // v5.5.0 · saldo de vacaciones (viene de la ficha en Sistema Fën)
+  const sv = d.persona && d.persona.saldo, nf = x => (+x).toLocaleString('es-CL', { maximumFractionDigits: 2 });
+  const saldoHtml = sv ? `<div class="mh-saldo"><b>${nf(sv.saldo)}</b> días hábiles disponibles${sv.pedidos ? ` <span>(${nf(sv.pedidos)} pedidos, aún sin autorizar)</span>` : ''}
+      <small>${nf(sv.inicial)} al ${fechaCorta(sv.desde)} + ${nf(sv.ganados)} ganados desde entonces − ${nf(sv.tomados)} tomados. Se ganan 1,25 días por mes trabajado.</small></div>` : '';
+  document.getElementById('mh-vacaciones').innerHTML = saldoHtml + (vacs.length ? vacs.map(v => `<div class="mh-vac"><span class="q">${fechaCorta(v.desde)} → ${fechaCorta(v.hasta)} · ${v.dias} días hábiles
       <span class="r">${esc(v.comentario || '')}${v.respuesta ? (v.comentario ? ' · ' : '') + 'respuesta: ' + esc(v.respuesta) : ''}</span></span>
       <span class="mh-estado ${esc(v.estado)}">${VAC_TXT[v.estado] || esc(v.estado)}</span>${v.estado === 'pedida' ? `<button class="mh-accion" data-retirar="${esc(v.id)}">retirar</button>` : ''}</div>`).join('')
-    : '<p class="mh-nota">no tienes vacaciones registradas en la app</p>';
+    : '<p class="mh-nota">no tienes vacaciones registradas en la app</p>');
   document.querySelectorAll('#mh-vacaciones [data-retirar]').forEach(b => b.addEventListener('click', async () => {
     b.disabled = true; b.textContent = 'retirando…';
     try { const r = await api('anularMisVacaciones', { verToken, id: b.dataset.retirar }); if (r.code === 'pin') { mhCerrar(); return; } if (!r.success) alert(r.error || 'No se pudo retirar'); } catch (e) { alert('Error de conexión'); }

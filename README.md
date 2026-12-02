@@ -1,3 +1,28 @@
+# fën asistencia · v5.5.0 (jornada desde Sistema Fën y saldo de vacaciones)
+
+**App:** v5.5.0 · **Apps Script:** v5.5.0 · 1 de diciembre de 2026
+Va junto con **Sistema Fën v0.141.0**. Instala primero esta (Apps Script), después Sistema Fën.
+
+## Qué hay de nuevo
+- **La jornada se escribe en Sistema Fën** (Gastos → Equipo → ficha del trabajador → "Jornada y vacaciones"): persona en Asistencia, horas semanales, horario pactado y saldo inicial de vacaciones. Al guardar, Sistema Fën lo envía aquí (acción nueva `setJornada`). Se guarda en la hoja **trabajadores**: horas en la columna D, horario en la J y la columna nueva **K "jornada"** (ingreso, saldo inicial y su fecha).
+- **Saldo de vacaciones**: saldo inicial + 1,25 días hábiles por mes completo desde esa fecha − vacaciones autorizadas o firmadas desde esa fecha. Las pedidas (sin autorizar) se muestran aparte y no restan.
+  - Tablet → mis horas → **mis vacaciones**: "X días hábiles disponibles" y cómo se calculó.
+  - Panel → trabajadores → horario pactado: el saldo de cada persona.
+- En el panel, el **horario pactado** de quien ya tiene su jornada en Sistema Fën queda **solo para ver** ("se edita en Sistema Fën"). Quien no la tiene, se sigue editando aquí como antes.
+- Acción nueva `fichasJornada` (solo con la sesión del panel admin): entrega a Sistema Fën las personas (sin PIN ni valor hora), su saldo y los **comprobantes firmados** (enlace de Drive), que Sistema Fën copia a los Documentos de la ficha.
+- Sistema Fën usa **la misma sesión del panel admin** de este computador (las dos apps están en panaderiafen.github.io). No hay claves nuevas.
+
+## Instalar (en este orden)
+1. **Apps Script:** Extensiones → Apps Script → reemplaza todo por `Code.gs` (v5.5.0) → guarda → **Implementar → Gestionar implementaciones → ✏️ → Nueva versión → Implementar**. No pide permisos nuevos.
+2. **GitHub (repo fen-asistencia):** sube `tablet.html`, `admin.html`, `config.js` y este `README.md` (y `Code.gs` como respaldo). `cierre.js` no cambia.
+3. Recarga la tablet y el panel.
+
+## Revisar
+- [ ] El pie del panel dice **app v5.5.0**.
+- [ ] Panel abierto con sesión en el mismo computador donde se usa Sistema Fën.
+- [ ] Después de guardar una jornada en Sistema Fën: en el panel → trabajadores → horario pactado, esa persona sale con "se edita en Sistema Fën" y su saldo.
+- [ ] En la tablet, mis horas → mis vacaciones muestra el saldo.
+
 # fën asistencia · v5.4.0 (vacaciones y cierre del 25)
 
 **App:** v5.4.0 · **Apps Script:** v5.4.0 · 2 de diciembre de 2026

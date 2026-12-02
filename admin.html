@@ -587,6 +587,7 @@ button:active:not(:disabled) { transform: scale(0.98); }
 .disp-actual { font-size: 12px; color: #155724; background: #d4edda; padding: 2px 8px; border-radius: 99px; }
 .version-pie { font-size: 12px; color: var(--text-muted); margin-top: 2rem; }
 /* v5.3.0 · solicitudes y horario pactado */
+.hor-texto { font-size: 13px; margin: 6px 0; }
 .badge-cuenta { display: inline-block; min-width: 18px; padding: 0 6px; margin-left: 6px; border-radius: 9px; background: var(--warning); color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
 .sol-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem; margin-bottom: 12px; }
 .sol-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
@@ -865,7 +866,7 @@ button:active:not(:disabled) { transform: scale(0.98); }
     <div id="workers-list"></div>
 
     <h2 class="section-title" style="margin-top:2rem;">horario pactado
-      <span class="info-i" tabindex="0">i<span class="info-texto">La hora de entrada y salida de cada día, como dice el contrato o el acuerdo. Escribe la entrada arriba y la salida abajo (por ejemplo 07:00 y 15:00); deja vacío el día libre. Cada persona lo ve en "mis horas" de la tablet, y con él se calcula cuánto trabajó de más o de menos cada día. Las horas extra se siguen contando por semana, sobre las horas semanales de la planilla.</span></span>
+      <span class="info-i" tabindex="0">i<span class="info-texto">La hora de entrada y salida de cada día, como dice el contrato o el acuerdo. Escribe la entrada arriba y la salida abajo (por ejemplo 07:00 y 15:00); deja vacío el día libre. Cada persona lo ve en "mis horas" de la tablet, y con él se calcula cuánto trabajó de más o de menos cada día. Las horas extra se siguen contando por semana, sobre las horas semanales de la planilla. Desde la v5.5.0, si la persona tiene su jornada en Sistema Fën (ficha del trabajador), el horario se cambia allá y aquí solo se ve.</span></span>
     </h2>
     <div id="horarios-list"></div>
 
@@ -2226,6 +2227,15 @@ const PDF = (() => {
   function pintarHorarios() {
     document.getElementById('horarios-list').innerHTML = allWorkers.filter(w => w.activo).map(w => {
       const key = w.email.replace(/[^a-zA-Z0-9]/g, '_'), h = w.horario || {};
+      if (w.jornada) {   // v5.5.0 · viene de Sistema Fën: aquí solo se mira
+        const dias = [1,2,3,4,5,6,7].filter(d => h[d]).map(d => `${DIAS_H[d]} ${esc(h[d].replace('-', '–'))}`).join(' · ') || 'sin horario';
+        const sv = w.saldo, nf = x => (+x).toLocaleString('es-CL', { maximumFractionDigits: 2 });
+        return `<div class="hor-fila hor-fija">
+          <div class="hor-cab"><b>${esc(w.nombre)}</b><span class="hint-text" style="font-size:12px">${w.horasSemana} h semanales · se edita en Sistema Fën (ficha del trabajador)</span></div>
+          <div class="hor-texto">${dias}</div>
+          ${sv ? `<div class="hint-text" style="font-size:12px">vacaciones: <b>${nf(sv.saldo)} días hábiles</b> disponibles (${nf(sv.inicial)} al ${esc(sv.desde.split('-').reverse().join('-'))} + ${nf(sv.ganados)} ganados − ${nf(sv.tomados)} tomados${sv.pedidos ? ` · ${nf(sv.pedidos)} pedidos` : ''}) · ingreso ${esc(String(w.jornada.ingreso).split('-').reverse().join('-'))}</div>` : ''}
+        </div>`;
+      }
       return `<div class="hor-fila" data-email="${esc(w.email)}">
         <div class="hor-cab"><b>${esc(w.nombre)}</b><span class="hint-text" style="font-size:12px">${w.tipo === 'contrato' ? w.horasSemana + ' h semanales en la planilla' : 'honorarios'}</span></div>
         <div class="hor-dias">${[1,2,3,4,5,6,7].map(d => `<div data-dia="${d}"><label for="hor-${key}-${d}">${DIAS_H[d]}</label><input id="hor-${key}-${d}" data-parte="e" value="${esc((h[d] || '').slice(0, 5))}" placeholder="entrada" maxlength="5" inputmode="numeric" aria-label="${DIAS_H[d]} entrada"><input data-parte="s" value="${esc((h[d] || '').slice(6))}" placeholder="salida" maxlength="5" inputmode="numeric" aria-label="${DIAS_H[d]} salida"></div>`).join('')}</div>
@@ -2241,7 +2251,7 @@ const PDF = (() => {
       el.style.color = malos || (w.tipo === 'contrato' && total && Math.abs(total - w.horasSemana) > 0.01) ? 'var(--warning)' : 'var(--text-muted)';
       el.textContent = malos ? 'revisa las horas: escribe HH:MM en entrada y salida (por ejemplo 07:00)' : total ? `suma ${(+total.toFixed(2)).toLocaleString('es-CL')} h a la semana${w.tipo === 'contrato' && Math.abs(total - w.horasSemana) > 0.01 ? ` (la planilla dice ${w.horasSemana} h)` : ''}` : '';
     };
-    document.querySelectorAll('.hor-fila').forEach(f => { suma(f); f.addEventListener('input', () => suma(f)); });
+    document.querySelectorAll('.hor-fila:not(.hor-fija)').forEach(f => { suma(f); f.addEventListener('input', () => suma(f)); });
     document.querySelectorAll('[data-guardar-horario]').forEach(b => b.addEventListener('click', async () => {
       const email = b.dataset.guardarHorario, fila = b.closest('.hor-fila'), key = email.replace(/[^a-zA-Z0-9]/g, '_');
       const msg = document.getElementById('hor-msg-' + key), horario = {};
