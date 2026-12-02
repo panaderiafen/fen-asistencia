@@ -1,5 +1,5 @@
 // ============================================================
-//  fën asistencia — Apps Script API v5.5.0  (2026-12-02)
+//  fën asistencia — Apps Script API v5.6.0  (2026-12-02)
 //
 //  Implementar como App web: ejecutar como Yo, acceso "Cualquier persona".
 //  El acceso público es necesario para que GitHub Pages pueda llamar al
@@ -23,6 +23,11 @@
 //     Nada se borra.
 //   - Bloqueo (LockService) en todas las escrituras.
 //
+//  v5.6.0: Aviso de turno abierto. Cada 15 minutos (tarea programada que crea
+//          instalarAvisos, una sola vez desde el editor) revisa los turnos sin
+//          salida: si pasaron más de 2 horas de la salida pactada, manda UN correo
+//          al administrador y a la persona. Las horas extra no cambian: se cuentan
+//          por semana, con minutos exactos, y todas quedan autorizadas.
 //  v5.5.0: Jornada desde Sistema Fën. La ficha del trabajador en Sistema Fën
 //          envía horas semanales, horario pactado, ingreso y saldo inicial de
 //          vacaciones (setJornada, columna K "jornada"). Con eso se calcula el
@@ -55,7 +60,7 @@
 //  Instalación (una vez): ver README.md → función instalarSeguridad().
 // ============================================================
 
-const VERSION = '5.5.0';
+const VERSION = '5.6.0';
 
 const SESION_ADMIN_DIAS   = 30;    // cuánto dura la sesión del panel en un dispositivo
 const SESION_TABLET_DIAS  = 400;   // la tablet queda autorizada ~1 año
@@ -1315,6 +1320,85 @@ function getWeekKey(fechaStr) {
 }
 
 // ── Utils ──────────────────────────────────────────────────
+
+// ═══════════════════════════════════════════════════════════
+//  v5.6.0 · Aviso de turno abierto (más de 2 horas después de la salida pactada)
+// ═══════════════════════════════════════════════════════════
+//  Aprobado por Emmanuel el 1 dic: todas las horas extra quedan autorizadas; solo se avisa
+//  cuando un turno sigue abierto más de 2 horas después de la salida pactada de ese día.
+//  Sin horario ese día (día libre o sin horario pactado): salida = entrada + jornada diaria
+//  promedio (horas semanales ÷ días laborales; 8 h si no hay horas semanales).
+//  Un solo correo por turno (propiedad "avisoTurno_<id>", se borra cuando el turno se cierra).
+const AVISO_EXTRA_MIN = 120;
+const AVISO_DIAS_ATRAS = 3;
+
+function instalarAvisos() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'revisarTurnosAbiertos').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('revisarTurnosAbiertos').timeBased().everyMinutes(15).create();
+  Logger.log('Listo: se revisarán los turnos abiertos cada 15 minutos.');
+}
+
+const aMin = h => { const p = String(h).split(':').map(Number); return p[0] * 60 + p[1]; };
+const deMin = m => pad(Math.floor(m / 60) % 24) + ':' + pad(Math.round(m % 60));
+
+// La salida pactada (en minutos desde las 00:00 del día del turno) para una persona, un día y una entrada
+function salidaPactadaMin(trab, fecha, entrada) {
+  const h = leerHorario(trab[T.horario]), dow = new Date(fecha + 'T12:00:00').getDay() || 7, tramo = h[dow];
+  if (tramo) return { min: aMin(tramo.slice(6)), texto: tramo.slice(6), deHorario: true };
+  const hs = parseFloat(trab[T.horasSemana]) || 0, dias = String(trab[T.dias]) === 'L-S' ? 6 : 5;
+  const m = aMin(entrada) + Math.round((hs > 0 ? hs / dias : 8) * 60);
+  return { min: m, texto: deMin(m), deHorario: false };
+}
+
+function revisarTurnosAbiertos() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
+  try {
+    const ahora = new Date(), hoy = formatDate(ahora), minAhora = ahora.getHours() * 60 + ahora.getMinutes();
+    const desde = sumarDias(hoy, -AVISO_DIAS_ATRAS);
+    const regs = hoja('registros').getDataRange().getValues();
+    const pr = props(), abiertos = {};
+    for (let i = 1; i < regs.length; i++) {
+      const r = regs[i];
+      if (r[R.id] === '' || r[R.salida] !== '' || r[R.entrada] === '') continue;
+      const id = String(r[R.id]), fecha = formatDate(r[R.fecha]), entrada = formatTime(r[R.entrada]);
+      if (!FECHA_RE.test(fecha) || fecha < desde || fecha > hoy) continue;
+      abiertos['avisoTurno_' + id] = true;
+      if (pr.getProperty('avisoTurno_' + id)) continue;
+      const fila = buscarTrabajador(String(r[R.correo]));
+      if (!fila) continue;
+      const sp = salidaPactadaMin(fila.valores, fecha, entrada);
+      const dias = Math.round((new Date(hoy + 'T12:00:00') - new Date(fecha + 'T12:00:00')) / 86400000);
+      const pasados = dias * 1440 + minAhora - sp.min;
+      if (pasados <= AVISO_EXTRA_MIN) continue;
+      avisarTurnoAbierto(fila.valores, { fecha, entrada, salida: sp.texto, deHorario: sp.deHorario, pasados });
+      pr.setProperty('avisoTurno_' + id, hoy + ' ' + formatTime(ahora));
+    }
+    // Los avisos de turnos que ya se cerraron se olvidan
+    Object.keys(pr.getProperties()).forEach(k => { if (k.indexOf('avisoTurno_') === 0 && !abiertos[k]) pr.deleteProperty(k); });
+  } finally { lock.releaseLock(); }
+}
+
+function avisarTurnoAbierto(t, x) {
+  const nombre = String(t[T.nombre]), correo = String(t[T.correo]);
+  const hh = Math.floor(x.pasados / 60), mm = x.pasados % 60, lleva = hh + ':' + pad(mm);
+  const hoy = formatDate(new Date()), cuando = x.fecha === hoy ? 'de hoy' : 'del ' + x.fecha;
+  const pact = x.deHorario ? 'Su salida pactada era a las ' + x.salida : 'Ese día no tiene horario pactado; con su jornada diaria, la salida sería a las ' + x.salida;
+  try {
+    MailApp.sendEmail(CORREO_ADMIN, '[fen] Turno abierto - ' + nombre + ' - ' + x.fecha,
+      nombre + ' marcó entrada a las ' + x.entrada + ' (turno ' + cuando + ') y todavía no marca salida.\n' +
+      pact + ' y ya pasaron ' + lleva + ' h.\n\n' +
+      'Si está trabajando, no hay que hacer nada. Si olvidó marcar, ciérralo en el panel → registros con la hora real.\n\n- fen asistencia');
+  } catch (e) { /* sigue con la persona */ }
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+    try {
+      MailApp.sendEmail(correo, '[fen] Tu turno sigue abierto',
+        'Hola ' + nombre.split(' ')[0] + ':\n\n' +
+        'Tu turno ' + cuando + ' sigue abierto desde las ' + x.entrada + ' y ya pasaron ' + lleva + ' h de tu salida ' + (x.deHorario ? 'pactada' : 'estimada') + ' (' + x.salida + ').\n\n' +
+        'Si sigues trabajando, no tienes que hacer nada. Si ya saliste, pide la corrección en la tablet: "mis horas" → "corregir", con la hora real de salida.\n\n- fen asistencia');
+    } catch (e) { /* el del administrador ya salió */ }
+  }
+}
 
 function formatDate(d) {
   if (!(d instanceof Date)) return d === null || d === undefined ? '' : String(d);

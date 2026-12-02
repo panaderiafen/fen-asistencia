@@ -1,3 +1,26 @@
+# fën asistencia · v5.6.0 (aviso de turno abierto)
+
+**App:** v5.6.0 · **Apps Script:** v5.6.0 · 1 de diciembre de 2026
+Sobre la v5.5.0 (ya instalada). Cambian solo `Code.gs` y `config.js`.
+
+## Qué hay de nuevo
+- **Aviso de turno abierto.** Cada 15 minutos, Asistencia revisa los turnos sin salida. Si pasaron **más de 2 horas de la salida pactada** de ese día, manda **un correo** (una sola vez por turno) al administrador y a la persona (a su correo anotado en la hoja trabajadores).
+  - Si ese día no tiene horario pactado (por ejemplo, un día libre), usa la entrada + la jornada diaria promedio (horas semanales ÷ días laborales).
+  - Solo revisa turnos de los últimos 3 días.
+  - Si la persona sigue trabajando, no hay que hacer nada. Si olvidó marcar, se corrige como siempre (panel → registros, o "mis horas" → corregir).
+- **Horas extra:** no cambian. Se cuentan por semana, con los minutos exactos, y todas quedan autorizadas (decisión del 1 de diciembre).
+
+## Instalar
+1. **Apps Script:** reemplaza todo por `Code.gs` (v5.6.0) → guarda → **Implementar → Gestionar implementaciones → ✏️ → Nueva versión → Implementar**.
+2. **Una sola vez:** en el editor, arriba, elige la función **`instalarAvisos`** → **Ejecutar**. Google pedirá permiso para "ejecutar cuando no estás presente" (tareas programadas): acéptalo. En el registro debe decir "Listo: se revisarán los turnos abiertos cada 15 minutos".
+3. **GitHub (repo fen-asistencia):** sube `config.js` y este `README.md` (y `Code.gs` como respaldo).
+
+## Revisar
+- [ ] El pie del panel dice **app v5.6.0**.
+- [ ] En Apps Script → **Activadores** (el reloj, a la izquierda) aparece `revisarTurnosAbiertos`, cada 15 minutos.
+- [ ] En Apps Script → Configuración del proyecto, la zona horaria es **(GMT-03:00) Santiago**.
+- [ ] Cuando un turno quede abierto más de 2 horas después de la salida pactada, llegan los dos correos.
+
 # fën asistencia · v5.5.0 (jornada desde Sistema Fën y saldo de vacaciones)
 
 **App:** v5.5.0 · **Apps Script:** v5.5.0 · 1 de diciembre de 2026
