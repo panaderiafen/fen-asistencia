@@ -1,5 +1,5 @@
 // ============================================================
-//  fën asistencia — Apps Script API v5.2.0  (2026-10-02)
+//  fën asistencia — Apps Script API v5.3.0  (2026-12-02)
 //
 //  Implementar como App web: ejecutar como Yo, acceso "Cualquier persona".
 //  El acceso público es necesario para que GitHub Pages pueda llamar al
@@ -23,6 +23,12 @@
 //     Nada se borra.
 //   - Bloqueo (LockService) en todas las escrituras.
 //
+//  v5.3.0: "Mis horas" en la tablet. Cada persona, con su PIN, ve su horario
+//   pactado, sus marcas de la semana, las horas de cada día contra lo pactado
+//   y las horas extra de la semana. Puede pedir corregir un registro o agregar
+//   un día que le falta (con motivo obligatorio); el panel aprueba o rechaza.
+//   Hojas nuevas o columnas nuevas (se crean solas): "solicitudes" y la
+//   columna J "horario" en "trabajadores" (horario pactado por día, en JSON).
 //  v5.2.0: claves de servicio también para Gastos y B2B.
 //  v5.1.0: Asistencia es también el "llavero" de Fën. Otras apps de Fën
 //   (por ahora Producción) le preguntan, de servidor a servidor y con una
@@ -33,18 +39,25 @@
 //  Instalación (una vez): ver README.md → función instalarSeguridad().
 // ============================================================
 
-const VERSION = '5.2.0';
+const VERSION = '5.3.0';
 
 const SESION_ADMIN_DIAS   = 30;    // cuánto dura la sesión del panel en un dispositivo
 const SESION_TABLET_DIAS  = 400;   // la tablet queda autorizada ~1 año
 const PIN_TOKEN_SEG       = 120;   // tiempo para marcar después de ingresar el PIN
+const VER_TOKEN_SEG       = 600;   // v5.3.0: "Mis horas" queda abierto hasta 10 min (solo para ver y pedir correcciones, no para marcar)
+const SEMANAS_ATRAS       = 8;     // v5.3.0: cuántas semanas hacia atrás puede mirar cada persona
 const MAX_INTENTOS        = 5;     // intentos fallidos antes de bloquear
 const BLOQUEO_PIN_SEG     = 600;   // 10 min de bloqueo por persona
 const BLOQUEO_ADMIN_SEG   = 900;   // 15 min de bloqueo del panel
 const CORREO_ADMIN        = 'emmanuel.vepal@gmail.com';
 
 // Columnas de "trabajadores" (base 0)
-const T = { correo: 0, nombre: 1, tipo: 2, horasSemana: 3, valorHora: 4, activo: 5, admin: 6, pin: 7, dias: 8 };
+const T = { correo: 0, nombre: 1, tipo: 2, horasSemana: 3, valorHora: 4, activo: 5, admin: 6, pin: 7, dias: 8, horario: 9 };
+// v5.3.0 · Columnas de "solicitudes" (base 0)
+const S = { id: 0, creada: 1, correo: 2, nombre: 3, registroId: 4, fecha: 5, entradaAntes: 6, salidaAntes: 7,
+            entrada: 8, salida: 9, motivo: 10, estado: 11, respuesta: 12, resueltaPor: 13, resueltaEn: 14 };
+const S_TITULOS = ['id', 'creada', 'correo', 'nombre', 'registroId', 'fecha', 'entrada_antes', 'salida_antes',
+                   'entrada_pedida', 'salida_pedida', 'motivo', 'estado', 'respuesta', 'resuelta_por', 'resuelta_en'];
 // Columnas de "registros" (base 0)
 const R = { id: 0, correo: 1, nombre: 2, fecha: 3, entrada: 4, salida: 5, jornada: 6, horas: 7, obs: 8, ingresadoPor: 9 };
 
@@ -52,6 +65,7 @@ const R = { id: 0, correo: 1, nombre: 2, fecha: 3, entrada: 4, salida: 5, jornad
 //   publico : no requiere sesión
 //   equipo  : tablet autorizada o panel admin
 //   pin     : además requiere el permiso que entrega verifyPin
+//   ver     : v5.3.0 · el permiso del PIN o el de "Mis horas" (10 min); sirve para mirar y pedir correcciones, no para marcar
 //   admin   : solo el panel admin
 //   servicio: otra app de Fën (servidor a servidor), con su clave de servicio
 const ACCIONES = {
@@ -66,6 +80,8 @@ const ACCIONES = {
   checkIn:              { nivel: 'pin',     fn: checkIn,         escribe: true },
   checkOut:             { nivel: 'pin',     fn: checkOut,        escribe: true },
   solicitarEstado:      { nivel: 'pin',     fn: solicitarEstado },
+  misHoras:             { nivel: 'ver',     fn: misHoras },
+  pedirCorreccion:      { nivel: 'ver',     fn: pedirCorreccion, escribe: true },
 
   adminDatos:           { nivel: 'admin',   fn: adminDatos },
   getRegistros:         { nivel: 'admin',   fn: getRegistros },
@@ -74,6 +90,9 @@ const ACCIONES = {
   agregarBono:          { nivel: 'admin',   fn: agregarBono,     escribe: true },
   setPin:               { nivel: 'admin',   fn: setPin,          escribe: true },
   setDiasLaborales:     { nivel: 'admin',   fn: setDiasLaborales, escribe: true },
+  setHorario:           { nivel: 'admin',   fn: setHorario,      escribe: true },
+  listarSolicitudes:    { nivel: 'admin',   fn: listarSolicitudes },
+  resolverSolicitud:    { nivel: 'admin',   fn: resolverSolicitud, escribe: true },
   cambiarClaveAdmin:    { nivel: 'admin',   fn: cambiarClaveAdmin, escribe: true },
   listarDispositivos:   { nivel: 'admin',   fn: listarDispositivos },
   revocarDispositivo:   { nivel: 'admin',   fn: revocarDispositivo, escribe: true },
@@ -125,6 +144,11 @@ function despachar(p) {
       }
       if (def.nivel === 'pin') {
         const email = leerPinToken(p.pinToken);
+        if (!email) return { error: 'Vuelve a ingresar tu PIN.', code: 'pin' };
+        p._email = email;
+      }
+      if (def.nivel === 'ver') {   // v5.3.0
+        const email = leerPinToken(p.pinToken) || leerVerToken(p.verToken);
         if (!email) return { error: 'Vuelve a ingresar tu PIN.', code: 'pin' };
         p._email = email;
       }
@@ -306,6 +330,11 @@ function leerPinToken(t) {
   return cache().get('pt_' + t);
 }
 
+function leerVerToken(t) {   // v5.3.0
+  if (!t || typeof t !== 'string') return null;
+  return cache().get('vt_' + t);
+}
+
 function verifyPin(p) {
   const email = String(p.email || '');
   const pin = String(p.pin || '');
@@ -459,6 +488,7 @@ function adminDatos() {
       admin:         String(trab[i][T.admin]) === 'true',
       tienePin:      String(trab[i][T.pin]) !== '',
       diasLaborales: trab[i][T.dias] ? String(trab[i][T.dias]) : 'L-V',
+      horario:       leerHorario(trab[i][T.horario]),   // v5.3.0
     });
   }
   const registros = getRegistros({}).registros.map(r => Object.assign({}, r, {
@@ -477,7 +507,8 @@ function adminDatos() {
     bonos.push({ fecha: formatDate(b[0]), email: String(b[1]), nombre: String(b[2]),
                  monto: parseFloat(b[3]) || 0, concepto: String(b[4] || ''), agregadoPor: String(b[5] || '') });
   });
-  return { workers, registros, feriados, bonos, version: VERSION };
+  const pendientes = leerSolicitudes().filter(x => x.estado === 'pendiente').length;   // v5.3.0
+  return { workers, registros, feriados, bonos, version: VERSION, solicitudesPendientes: pendientes };
 }
 
 function getRegistros(params) {
@@ -590,6 +621,204 @@ function registrarHistorial(accion, registroId, antes, despues, ses) {
   }
   h.appendRow([new Date(), accion, String(registroId), JSON.stringify(antes), JSON.stringify(despues),
                ses ? ses.rol + ':' + ses.nombre : '']);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  v5.3.0 · Horario pactado, "Mis horas" y solicitudes de corrección
+// ═══════════════════════════════════════════════════════════
+//  Horario pactado: columna J de "trabajadores", en JSON por día de la semana
+//  (1 = lunes … 7 = domingo): {"1":"07:00-15:00", …, "6":"08:00-12:00"}.
+//  Un día sin horario = no se trabaja ese día.
+
+const TRAMO_RE = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
+
+function leerHorario(v) {
+  if (!v) return {};
+  try {
+    const o = JSON.parse(String(v));
+    const out = {};
+    for (let d = 1; d <= 7; d++) if (o && TRAMO_RE.test(String(o[d] || ''))) out[d] = String(o[d]);
+    return out;
+  } catch (e) { return {}; }
+}
+
+function setHorario(params) {
+  const fila = buscarTrabajador(params.email);
+  if (!fila) return { error: 'Trabajador no encontrado' };
+  const h = params.horario || {};
+  const out = {};
+  for (let d = 1; d <= 7; d++) {
+    const t = String(h[d] || '').replace(/\s/g, '');
+    if (!t) continue;
+    if (!TRAMO_RE.test(t)) return { error: 'Horario inválido en el día ' + d + ': usa HH:MM-HH:MM (por ejemplo 07:00-15:00).' };
+    if (calcHoras(t.slice(0, 5), t.slice(6)) <= 0) return { error: 'En el día ' + d + ' la salida debe ser después de la entrada.' };
+    out[d] = t;
+  }
+  hoja('trabajadores').getRange(1, T.horario + 1).setValue('horario');   // título de la columna J
+  const celda = hoja('trabajadores').getRange(fila.numero, T.horario + 1);
+  celda.setNumberFormat('@');
+  celda.setValue(Object.keys(out).length ? JSON.stringify(out) : '');
+  return { success: true, horario: out };
+}
+
+function hojaSolicitudes() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let h = ss.getSheetByName('solicitudes');
+  if (!h) { h = ss.insertSheet('solicitudes'); h.appendRow(S_TITULOS); h.getRange('A:Z').setNumberFormat('@'); }
+  return h;
+}
+
+function leerSolicitudes() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const h = ss.getSheetByName('solicitudes');
+  if (!h) return [];
+  return h.getDataRange().getValues().slice(1).filter(r => r[S.id] !== '').map((r, i) => ({
+    fila: i + 2, id: String(r[S.id]), creada: String(r[S.creada]), email: String(r[S.correo]), nombre: String(r[S.nombre]),
+    registroId: String(r[S.registroId] || ''), fecha: formatDate(r[S.fecha]),
+    entradaAntes: formatTime(r[S.entradaAntes]), salidaAntes: formatTime(r[S.salidaAntes]),
+    entrada: formatTime(r[S.entrada]), salida: formatTime(r[S.salida]), motivo: String(r[S.motivo] || ''),
+    estado: String(r[S.estado] || 'pendiente'), respuesta: String(r[S.respuesta] || ''),
+    resueltaPor: String(r[S.resueltaPor] || ''), resueltaEn: String(r[S.resueltaEn] || ''),
+  }));
+}
+
+function lunesDe(fechaStr) {
+  const d = new Date(fechaStr + 'T12:00:00');
+  const dow = d.getDay() || 7;
+  d.setDate(d.getDate() - dow + 1);
+  return formatDate(d);
+}
+function sumarDias(fechaStr, n) {
+  const d = new Date(fechaStr + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return formatDate(d);
+}
+
+// Lo de una persona en una semana (lunes a domingo). Nunca devuelve PIN ni valor hora.
+function misHoras(p) {
+  const email = p._email;
+  const trab = buscarTrabajador(email);
+  if (!trab) return { error: 'Trabajador no encontrado' };
+  const t = trab.valores;
+  const hoy = formatDate(new Date());
+  const lunesHoy = lunesDe(hoy);
+  const minimo = sumarDias(lunesHoy, -7 * SEMANAS_ATRAS);
+  let lunes = FECHA_RE.test(String(p.lunes || '')) ? lunesDe(String(p.lunes)) : lunesHoy;
+  if (lunes > lunesHoy) lunes = lunesHoy;
+  if (lunes < minimo) lunes = minimo;
+  const domingo = sumarDias(lunes, 6);
+
+  const regData = hoja('registros').getDataRange().getValues();
+  const registros = [];
+  for (let i = 1; i < regData.length; i++) {
+    if (String(regData[i][R.correo]) !== email || regData[i][R.id] === '') continue;
+    const fecha = formatDate(regData[i][R.fecha]);
+    if (!fecha || fecha < lunes || fecha > domingo) continue;
+    const sal = regData[i][R.salida];
+    registros.push({ id: String(regData[i][R.id]), fecha, entrada: formatTime(regData[i][R.entrada]),
+                     salida: sal !== '' ? formatTime(sal) : '', jornada: String(regData[i][R.jornada]) || 'ordinaria',
+                     horas: sal !== '' ? (parseFloat(regData[i][R.horas]) || 0) : null });
+  }
+  registros.sort((a, b) => (a.fecha + a.entrada < b.fecha + b.entrada ? -1 : 1));
+  const desde60 = sumarDias(hoy, -62);
+  const solicitudes = leerSolicitudes().filter(x => x.email === email && (x.fecha >= lunes && x.fecha <= domingo || x.estado === 'pendiente' || x.creada.slice(0, 10) >= desde60))
+    .map(x => ({ id: x.id, registroId: x.registroId, fecha: x.fecha, entradaAntes: x.entradaAntes, salidaAntes: x.salidaAntes,
+                 entrada: x.entrada, salida: x.salida, motivo: x.motivo, estado: x.estado, respuesta: x.respuesta }));
+  const feriados = obtenerFeriados(SpreadsheetApp.getActiveSpreadsheet()).filter(f => f >= lunes && f <= domingo);
+
+  // Permiso para seguir mirando (10 min). El permiso para marcar (2 min) no se alarga.
+  const verToken = p.verToken && leerVerToken(p.verToken) === email ? p.verToken : tokenAleatorio();
+  cache().put('vt_' + verToken, email, VER_TOKEN_SEG);
+
+  return {
+    success: true, verToken,
+    persona: { nombre: String(t[T.nombre]), tipo: String(t[T.tipo]), horasSemana: parseFloat(t[T.horasSemana]) || 0,
+               diasLaborales: t[T.dias] ? String(t[T.dias]) : 'L-V', horario: leerHorario(t[T.horario]) },
+    lunes, domingo, hoy, lunesMinimo: minimo, lunesHoy, registros, solicitudes, feriados,
+  };
+}
+
+// La persona pide corregir un registro suyo (registroId) o agregar un día que le falta (sin registroId).
+function pedirCorreccion(p) {
+  const email = p._email;
+  const trab = buscarTrabajador(email);
+  if (!trab) return { error: 'Trabajador no encontrado' };
+  const motivo = String(p.motivo || '').trim().slice(0, 300);
+  if (motivo.length < 5) return { error: 'Escribe el motivo (al menos unas palabras).' };
+  if (!HORA_RE.test(p.entrada || '')) return { error: 'Escribe la hora de entrada correcta.' };
+  if (!HORA_RE.test(p.salida || '')) return { error: 'Escribe la hora de salida correcta.' };
+  if (calcHoras(p.entrada, p.salida) <= 0) return { error: 'La salida debe ser después de la entrada.' };
+
+  let fecha, entradaAntes = '', salidaAntes = '', registroId = '';
+  if (p.registroId) {
+    const data = hoja('registros').getDataRange().getValues();
+    let fila = null;
+    for (let i = 1; i < data.length; i++) if (String(data[i][R.id]) === String(p.registroId)) { fila = data[i]; break; }
+    if (!fila || String(fila[R.correo]) !== email) return { error: 'Ese registro no es tuyo.' };
+    registroId = String(p.registroId);
+    fecha = formatDate(fila[R.fecha]);
+    entradaAntes = formatTime(fila[R.entrada]);
+    salidaAntes = fila[R.salida] !== '' ? formatTime(fila[R.salida]) : '';
+    if (entradaAntes === p.entrada && salidaAntes === p.salida) return { error: 'Las horas son iguales a las registradas: cambia la que está mal.' };
+  } else {
+    fecha = String(p.fecha || '');
+    if (!FECHA_RE.test(fecha)) return { error: 'Fecha inválida' };
+    const hoy = formatDate(new Date());
+    if (fecha > hoy) return { error: 'No se puede pedir un día que todavía no pasa.' };
+    if (fecha < sumarDias(lunesDe(hoy), -7 * SEMANAS_ATRAS)) return { error: 'Ese día es muy antiguo: habla con el administrador.' };
+  }
+  const repetida = leerSolicitudes().some(x => x.email === email && x.estado === 'pendiente' &&
+    (registroId ? x.registroId === registroId : (!x.registroId && x.fecha === fecha)));
+  if (repetida) return { error: 'Ya hay una solicitud pendiente para ese día. Espera la respuesta del administrador.' };
+
+  const id = 'sol-' + Date.now() + '-' + tokenAleatorio().slice(0, 6);   // único aunque lleguen dos en el mismo instante
+  const nombre = String(trab.valores[T.nombre]);
+  hojaSolicitudes().appendRow([id, new Date().toISOString(), email, nombre, registroId, fecha, entradaAntes, salidaAntes,
+                               p.entrada, p.salida, motivo, 'pendiente', '', '', '']);
+  try {
+    MailApp.sendEmail(CORREO_ADMIN, '[fen] Solicitud de corrección - ' + nombre + ' - ' + fecha,
+      nombre + ' pide ' + (registroId ? 'corregir su registro del ' + fecha + ' (' + entradaAntes + ' – ' + (salidaAntes || 'sin salida') + ')' : 'agregar el día ' + fecha) +
+      ' a ' + p.entrada + ' – ' + p.salida + '.\n\nMotivo: ' + motivo + '\n\nRevísala en el panel de Asistencia → solicitudes.\n\n- fen asistencia');
+  } catch (e) { /* si el correo falla, la solicitud igual queda guardada */ }
+  return { success: true, id };
+}
+
+function listarSolicitudes() {
+  const xs = leerSolicitudes();
+  xs.sort((a, b) => (a.estado === 'pendiente') !== (b.estado === 'pendiente') ? (a.estado === 'pendiente' ? -1 : 1) : (a.creada < b.creada ? 1 : -1));
+  return { solicitudes: xs.slice(0, 200) };
+}
+
+// Aprobar: corrige el registro (o lo agrega) con el historial de siempre. Rechazar: con comentario.
+function resolverSolicitud(params, ses) {
+  const sol = leerSolicitudes().find(x => x.id === String(params.id));
+  if (!sol) return { error: 'Solicitud no encontrada' };
+  if (sol.estado !== 'pendiente') return { error: 'Esa solicitud ya fue ' + sol.estado + '.' };
+  const respuesta = String(params.comentario || '').trim().slice(0, 300);
+  const ahora = formatDate(new Date()) + ' ' + formatTime(new Date());
+  let estado;
+  if (params.aprobar) {
+    const entrada = params.entrada || sol.entrada, salida = params.salida || sol.salida;
+    let r;
+    if (sol.registroId) {
+      const data = hoja('registros').getDataRange().getValues();
+      let jornada = 'ordinaria';
+      for (let i = 1; i < data.length; i++) if (String(data[i][R.id]) === sol.registroId) { jornada = String(data[i][R.jornada]) || 'ordinaria'; break; }
+      r = editarRegistro({ id: sol.registroId, entrada, salida, jornada }, ses);
+    } else {
+      r = agregarRegistro({ email: sol.email, fecha: sol.fecha, entrada, salida, jornada: params.jornada === 'feriado' ? 'feriado' : 'ordinaria' }, ses);
+    }
+    if (!r || !r.success) return { error: (r && r.error) || 'No se pudo corregir el registro' };
+    estado = 'aprobada';
+    const h = hojaSolicitudes();
+    h.getRange(sol.fila, S.entrada + 1, 1, 2).setValues([[entrada, salida]]);
+  } else {
+    if (!respuesta) return { error: 'Escribe por qué la rechazas: la persona lo verá.' };
+    estado = 'rechazada';
+  }
+  const h = hojaSolicitudes();
+  h.getRange(sol.fila, S.estado + 1, 1, 4).setValues([[estado, respuesta, ses ? ses.nombre || ses.rol : 'admin', ahora]]);
+  return { success: true, estado };
 }
 
 // ═══════════════════════════════════════════════════════════

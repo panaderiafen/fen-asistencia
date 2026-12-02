@@ -403,6 +403,59 @@
     .autorizar-input:focus { outline: none; border-color: var(--ember); }
     .info-nota { font-size: 13px; color: rgba(245,237,215,0.5); max-width: 420px; line-height: 1.6; }
 
+    /* ── v5.3.0 · Mis horas ── */
+    .btn-mis-horas {
+      background: transparent; border: 1.5px solid var(--ember); color: var(--bone);
+      border-radius: var(--radius); padding: 0.9rem 2rem; font-size: 17px; font-weight: 600;
+      cursor: pointer; font-family: inherit; width: 100%; max-width: 480px;
+    }
+    .btn-mis-horas:active { transform: scale(0.98); }
+    .screen-mishoras, .screen-correccion {
+      padding: 1.25rem 2rem 2rem; gap: 1rem; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      touch-action: pan-y; overscroll-behavior: contain; min-height: 0; align-items: center;
+    }
+    .mh-wrap { width: 100%; max-width: 760px; display: flex; flex-direction: column; gap: 1rem; }
+    .mh-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .mh-titulo { font-size: 24px; font-weight: 600; }
+    .mh-card { background: var(--charcoal2); border: 1px solid rgba(245,237,215,0.1); border-radius: var(--radius); padding: 1rem 1.25rem; }
+    .mh-card h3 { font-size: 13px; font-weight: 500; color: rgba(245,237,215,0.55); text-transform: lowercase; margin-bottom: 0.5rem; letter-spacing: 0.3px; }
+    .mh-pactado { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; }
+    .mh-pactado div { background: rgba(245,237,215,0.05); border-radius: 8px; padding: 6px 2px; font-size: 13px; line-height: 1.35; }
+    .mh-pactado b { display: block; font-weight: 500; color: rgba(245,237,215,0.55); font-size: 12px; }
+    .mh-pactado .libre { color: rgba(245,237,215,0.3); }
+    .mh-semana-nav { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+    .mh-semana-nav span { font-size: 17px; font-weight: 500; text-align: center; flex: 1; }
+    .mh-flecha { background: var(--charcoal2); border: 1px solid rgba(245,237,215,0.15); color: var(--bone); border-radius: 10px; width: 52px; height: 46px; font-size: 22px; cursor: pointer; font-family: inherit; }
+    .mh-flecha:disabled { opacity: 0.25; cursor: default; }
+    .mh-tabla { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+    .mh-tabla th { font-size: 12px; font-weight: 500; color: rgba(245,237,215,0.5); text-align: left; padding: 0 8px 6px; }
+    .mh-tabla td { padding: 10px 8px; border-top: 1px solid rgba(245,237,215,0.08); vertical-align: middle; }
+    .mh-tabla .num { text-align: right; }
+    .mh-tabla tr.hoy td:first-child { color: var(--ember); font-weight: 600; }
+    .mh-tabla tr.falta td { background: rgba(186,117,23,0.10); }
+    .mh-tabla .suave { color: rgba(245,237,215,0.35); }
+    .mh-mas { color: #f0997b; }
+    .mh-menos { color: rgba(245,237,215,0.6); }
+    .mh-accion { background: transparent; border: 1px solid rgba(245,237,215,0.25); color: rgba(245,237,215,0.8); border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; font-family: inherit; white-space: nowrap; }
+    .mh-estado { font-size: 12px; white-space: nowrap; }
+    .mh-estado.pendiente { color: #fac775; } .mh-estado.aprobada { color: #5dcaa5; } .mh-estado.rechazada { color: #f09595; }
+    .mh-totales { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .mh-total { background: var(--charcoal2); border-radius: var(--radius); padding: 0.8rem 1rem; }
+    .mh-total small { display: block; font-size: 12px; color: rgba(245,237,215,0.5); }
+    .mh-total b { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .mh-nota { font-size: 12px; color: rgba(245,237,215,0.45); line-height: 1.5; }
+    .mh-sol { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid rgba(245,237,215,0.08); font-size: 14px; }
+    .mh-sol:first-of-type { border-top: none; }
+    .mh-sol .q { flex: 1; } .mh-sol .r { display: block; font-size: 12px; color: rgba(245,237,215,0.5); margin-top: 2px; }
+    .corr-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .corr-campos label, .corr-motivo label { display: block; font-size: 13px; color: rgba(245,237,215,0.55); margin-bottom: 6px; }
+    .corr-campos input, .corr-motivo textarea { color-scheme: dark; width: 100%; padding: 0.8rem 1rem; border-radius: 10px; border: 1.5px solid rgba(245,237,215,0.25); background: var(--charcoal); color: var(--bone); font-size: 20px; font-family: inherit; }
+    .corr-motivo textarea { font-size: 16px; min-height: 96px; resize: vertical; }
+    .corr-campos input:focus, .corr-motivo textarea:focus { outline: none; border-color: var(--ember); }
+    .corr-botones { display: flex; gap: 12px; }
+    .corr-botones button { flex: 1; }
+    .corr-botones .btn-confirmar-solicitud { flex: 2; white-space: nowrap; font-size: 17px; padding: 1rem 1.25rem; }
+
     /* ── Loading ── */
     .loading { opacity: 0.5; font-size: 14px; text-align: center; }
   </style>
@@ -480,6 +533,7 @@
     <button class="btn-entrada" id="btn-entrada">→ entrada</button>
     <button class="btn-salida" id="btn-salida">← salida</button>
   </div>
+  <button class="btn-mis-horas" id="btn-mis-horas">mis horas</button>
   <button class="btn-solicitar" id="btn-solicitar">solicitar estado de horas</button>
   <button class="btn-back" id="btn-back-fichar">← cambiar trabajador</button>
 </div>
@@ -500,6 +554,45 @@
   <p class="solicitar-sub">Se enviará un correo al administrador con tu resumen y detalle de horas del mes actual.</p>
   <button class="btn-confirmar-solicitud" id="btn-confirmar-solicitud">enviar solicitud</button>
   <button class="btn-back" id="btn-back-solicitar">← cancelar</button>
+</div>
+
+<!-- v5.3.0 · Pantalla 6: Mis horas -->
+<div class="screen screen-mishoras" id="screen-mishoras">
+  <div class="mh-wrap">
+    <div class="mh-top">
+      <div class="mh-titulo" id="mh-nombre">mis horas</div>
+      <button class="btn-back" id="btn-mh-salir" style="margin-top:0">salir</button>
+    </div>
+    <div class="mh-card"><h3>horario pactado</h3><div id="mh-pactado"></div></div>
+    <div class="mh-semana-nav">
+      <button class="mh-flecha" id="mh-ant" aria-label="semana anterior">‹</button>
+      <span id="mh-semana">…</span>
+      <button class="mh-flecha" id="mh-sig" aria-label="semana siguiente">›</button>
+    </div>
+    <div class="mh-card" style="padding:0.75rem 0.75rem 0.25rem"><div id="mh-dias"><p class="loading">cargando…</p></div></div>
+    <div class="mh-totales" id="mh-totales"></div>
+    <p class="mh-nota" id="mh-nota-extra"></p>
+    <div class="mh-card" id="mh-solicitudes-card" style="display:none"><h3>mis solicitudes</h3><div id="mh-solicitudes"></div></div>
+  </div>
+</div>
+
+<!-- v5.3.0 · Pantalla 7: Pedir corrección -->
+<div class="screen screen-correccion" id="screen-correccion">
+  <div class="mh-wrap" style="max-width:520px">
+    <div class="mh-titulo" id="corr-titulo">pedir corrección</div>
+    <p class="solicitar-sub" id="corr-antes" style="text-align:left;max-width:none"></p>
+    <div class="corr-campos">
+      <div><label for="corr-entrada">entrada correcta</label><input type="time" id="corr-entrada" /></div>
+      <div><label for="corr-salida">salida correcta</label><input type="time" id="corr-salida" /></div>
+    </div>
+    <div class="corr-motivo"><label for="corr-motivo">motivo (obligatorio)</label><textarea id="corr-motivo" maxlength="300" placeholder="por ejemplo: olvidé marcar la salida"></textarea></div>
+    <p class="pin-error" id="corr-error"></p>
+    <div class="corr-botones">
+      <button class="btn-back" id="btn-corr-cancelar" style="margin-top:0">cancelar</button>
+      <button class="btn-confirmar-solicitud" id="btn-corr-enviar">enviar a administración</button>
+    </div>
+    <p class="mh-nota">El administrador la revisa y la aprueba o la rechaza. Lo verás en "mis solicitudes". Tu registro no cambia hasta que se apruebe.</p>
+  </div>
 </div>
 
 <script src="config.js"></script>
@@ -825,6 +918,161 @@ document.getElementById('btn-confirmar-solicitud').addEventListener('click', asy
     btn.disabled = false;
     btn.textContent = 'enviar solicitud';
   }
+});
+
+// ── v5.3.0 · Mis horas ─────────────────────────────────────
+// Con el PIN se abre "Mis horas"; el servidor entrega un permiso de 10 min solo para mirar y pedir correcciones.
+// Si nadie toca la pantalla por 3 minutos, se cierra sola.
+let verToken = null, mh = null, mhInactivo = null;
+const DIAS_CORTOS = ['', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+const minDe = h => { const [a, b] = String(h).split(':').map(Number); return a * 60 + b; };
+const horasTramo = t => t ? (minDe(t.slice(6)) - minDe(t.slice(0, 5))) / 60 : 0;
+function hm(horas, signo) {
+  if (horas === null || horas === undefined || isNaN(horas)) return '—';
+  const neg = horas < 0, m = Math.round(Math.abs(horas) * 60);
+  return (signo ? (neg ? '−' : m ? '+' : '') : (neg ? '−' : '')) + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+}
+const fechaDe = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const diaSemana = iso => (new Date(iso + 'T12:00:00').getDay() || 7);
+const fechaLarga = iso => new Date(iso + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+const fechaCorta = iso => { const d = new Date(iso + 'T12:00:00'); return DIAS_CORTOS[d.getDay() || 7] + ' ' + d.getDate(); };
+
+function mhTocar() {
+  clearTimeout(mhInactivo);
+  mhInactivo = setTimeout(mhCerrar, 180000);
+}
+['screen-mishoras', 'screen-correccion'].forEach(id => {
+  ['click', 'input', 'scroll', 'touchstart'].forEach(ev => document.getElementById(id).addEventListener(ev, mhTocar, { passive: true }));
+});
+function mhCerrar() {
+  clearTimeout(mhInactivo);
+  verToken = null; mh = null; pinToken = null; currentWorker = null; openShift = null;
+  loadWorkers();
+  showScreen('screen-workers');
+}
+
+async function abrirMisHoras(lunes) {
+  mhTocar();
+  showScreen('screen-mishoras');
+  document.getElementById('mh-nombre').textContent = currentWorker ? currentWorker.nombre : 'mis horas';
+  if (!mh) document.getElementById('mh-dias').innerHTML = '<p class="loading">cargando…</p>';
+  try {
+    const data = await api('misHoras', { pinToken, verToken, lunes: lunes || '' });
+    if (data.code === 'pin') { mhCerrar(); return; }
+    if (!data.success) { document.getElementById('mh-dias').innerHTML = `<p class="loading">${esc(data.error || 'No se pudo cargar')}</p>`; return; }
+    verToken = data.verToken;
+    mh = data;
+    pintarMisHoras();
+  } catch (e) {
+    if (e.code === 'sesion') { showScreen('screen-autorizar'); return; }
+    document.getElementById('mh-dias').innerHTML = '<p class="loading">Error de conexión. Intenta de nuevo.</p>';
+  }
+}
+
+function pintarMisHoras() {
+  const d = mh, per = d.persona, hor = per.horario || {};
+  const conHorario = Object.keys(hor).length > 0;
+  document.getElementById('mh-pactado').innerHTML = conHorario
+    ? `<div class="mh-pactado">${[1,2,3,4,5,6,7].map(n => `<div><b>${DIAS_CORTOS[n]}</b>${hor[n] ? esc(hor[n].replace('-', ' – ')) : '<span class="libre">libre</span>'}</div>`).join('')}</div>
+       <p class="mh-nota" style="margin-top:8px">${per.tipo === 'contrato' ? `${per.horasSemana} h semanales` : 'honorarios: se paga por hora trabajada'}</p>`
+    : `<p class="mh-nota">Todavía no está cargado tu horario pactado. ${per.tipo === 'contrato' ? `Horas semanales: ${per.horasSemana} h.` : ''}</p>`;
+
+  document.getElementById('mh-semana').textContent = `semana ${fechaCorta(d.lunes)} – ${fechaCorta(d.domingo)}`;
+  document.getElementById('mh-ant').disabled = d.lunes <= d.lunesMinimo;
+  document.getElementById('mh-sig').disabled = d.lunes >= d.lunesHoy;
+
+  const sols = d.solicitudes || [];
+  const solDe = (regId, fecha) => sols.filter(s => regId ? s.registroId === regId : (!s.registroId && s.fecha === fecha)).sort((a, b) => (a.estado === 'pendiente' ? -1 : 1))[0];
+  const estadoHtml = s => s ? `<span class="mh-estado ${s.estado}">${s.estado === 'pendiente' ? 'pedida ⏳' : s.estado === 'aprobada' ? 'corregida ✓' : 'rechazada ✗'}</span>` : '';
+  let filas = '', total = 0;
+  for (let i = 0; i < 7; i++) {
+    const f = fechaDe(d.lunes, i);
+    if (f > d.hoy) break;
+    const n = diaSemana(f), pact = horasTramo(hor[n]);
+    const regs = d.registros.filter(r => r.fecha === f);
+    const feriado = (d.feriados || []).includes(f);
+    const clase = f === d.hoy ? 'hoy' : '';
+    if (!regs.length) {
+      const s = solDe(null, f), falta = !!hor[n] && !feriado && f < d.hoy;
+      filas += `<tr class="${clase} ${falta ? 'falta' : ''}"><td>${fechaCorta(f)}</td><td class="suave" colspan="2">${feriado ? 'feriado' : hor[n] ? (f < d.hoy ? 'sin marca' : '—') : 'libre'}</td><td class="num suave">—</td><td class="num suave">—</td>
+        <td class="num">${s && s.estado === 'pendiente' ? estadoHtml(s) : `${s ? estadoHtml(s) + ' ' : ''}<button class="mh-accion" data-falta="${f}">me falta</button>`}</td></tr>`;
+      continue;
+    }
+    const horasDia = regs.reduce((a, r) => a + (r.horas || 0), 0);
+    total += horasDia;
+    regs.forEach((r, k) => {
+      const ultima = k === regs.length - 1;
+      const dif = ultima && regs.every(x => x.horas !== null) ? horasDia - pact : null;
+      const s = solDe(r.id, f);
+      filas += `<tr class="${clase}"><td>${k ? '' : fechaCorta(f)}${r.jornada === 'feriado' ? ' <span class="mh-estado pendiente">feriado</span>' : ''}</td>
+        <td>${esc(r.entrada)}</td><td>${r.salida ? esc(r.salida) : '<span class="mh-estado pendiente">sin salida</span>'}</td>
+        <td class="num">${r.horas === null ? '—' : hm(r.horas)}</td>
+        <td class="num ${dif > 0.004 ? 'mh-mas' : 'mh-menos'}">${dif === null ? '' : hm(dif, true)}</td>
+        <td class="num">${s && s.estado === 'pendiente' ? estadoHtml(s) : `${s ? estadoHtml(s) + ' ' : ''}<button class="mh-accion" data-reg="${esc(r.id)}">corregir</button>`}</td></tr>`;
+    });
+  }
+  document.getElementById('mh-dias').innerHTML = filas
+    ? `<table class="mh-tabla"><thead><tr><th>día</th><th>entrada</th><th>salida</th><th class="num">horas</th><th class="num">vs pactado</th><th></th></tr></thead><tbody>${filas}</tbody></table>`
+    : '<p class="loading" style="padding:1rem">sin días todavía en esta semana</p>';
+
+  const pactSem = per.tipo === 'contrato' && per.horasSemana ? per.horasSemana : Object.values(hor).reduce((a, t) => a + horasTramo(t), 0);
+  const extra = per.tipo === 'contrato' ? Math.max(0, total - per.horasSemana) : null;
+  document.getElementById('mh-totales').innerHTML = [
+    ['trabajadas', hm(total) + ' h'],
+    ['pactadas', pactSem ? hm(pactSem) + ' h' : '—'],
+    [per.tipo === 'contrato' ? 'extra de la semana' : 'honorarios', per.tipo === 'contrato' ? hm(extra) + ' h' : 'por hora'],
+  ].map(([l, v]) => `<div class="mh-total"><small>${l}</small><b>${v}</b></div>`).join('');
+  document.getElementById('mh-nota-extra').textContent = per.tipo === 'contrato'
+    ? 'Las horas extra se cuentan por semana: lo que pasa de tus horas semanales pactadas. La columna "vs pactado" muestra de qué día vienen. Si la semana no ha terminado, el total todavía puede cambiar.'
+    : '';
+
+  const lista = sols.slice().sort((a, b) => (a.estado === 'pendiente') !== (b.estado === 'pendiente') ? (a.estado === 'pendiente' ? -1 : 1) : (a.fecha < b.fecha ? 1 : -1));
+  document.getElementById('mh-solicitudes-card').style.display = lista.length ? '' : 'none';
+  document.getElementById('mh-solicitudes').innerHTML = lista.map(s => `<div class="mh-sol"><span class="q">${fechaCorta(s.fecha)} · ${s.registroId ? `${esc(s.entradaAntes)} – ${esc(s.salidaAntes || 'sin salida')} → ` : 'agregar '}${esc(s.entrada)} – ${esc(s.salida)}
+      <span class="r">${esc(s.motivo)}${s.respuesta ? ' · respuesta: ' + esc(s.respuesta) : ''}</span></span>${estadoHtml(s)}</div>`).join('');
+
+  document.querySelectorAll('#mh-dias [data-reg]').forEach(b => b.addEventListener('click', () => abrirCorreccion(d.registros.find(r => r.id === b.dataset.reg), null)));
+  document.querySelectorAll('#mh-dias [data-falta]').forEach(b => b.addEventListener('click', () => abrirCorreccion(null, b.dataset.falta)));
+}
+
+let corr = null;
+function abrirCorreccion(reg, fecha) {
+  mhTocar();
+  const f = reg ? reg.fecha : fecha, tramo = (mh.persona.horario || {})[diaSemana(f)] || '';
+  corr = { registroId: reg ? reg.id : '', fecha: f };
+  document.getElementById('corr-titulo').textContent = (reg ? 'corregir ' : 'me falta el ') + fechaLarga(f);
+  document.getElementById('corr-antes').textContent = reg
+    ? `Quedó registrado: ${reg.entrada} – ${reg.salida || 'sin salida'}. Escribe las horas correctas.`
+    : 'Este día no tiene marca. Escribe a qué hora entraste y saliste.';
+  document.getElementById('corr-entrada').value = reg ? reg.entrada : tramo.slice(0, 5);
+  document.getElementById('corr-salida').value = reg ? (reg.salida || tramo.slice(6)) : tramo.slice(6);
+  document.getElementById('corr-motivo').value = '';
+  document.getElementById('corr-error').textContent = '';
+  showScreen('screen-correccion');
+}
+
+document.getElementById('btn-mis-horas').addEventListener('click', () => { mh = null; verToken = null; abrirMisHoras(); });
+document.getElementById('btn-mh-salir').addEventListener('click', mhCerrar);
+document.getElementById('mh-ant').addEventListener('click', () => mh && abrirMisHoras(fechaDe(mh.lunes, -7)));
+document.getElementById('mh-sig').addEventListener('click', () => mh && abrirMisHoras(fechaDe(mh.lunes, 7)));
+document.getElementById('btn-corr-cancelar').addEventListener('click', () => { showScreen('screen-mishoras'); mhTocar(); });
+document.getElementById('btn-corr-enviar').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-corr-enviar'), err = document.getElementById('corr-error');
+  const entrada = document.getElementById('corr-entrada').value, salida = document.getElementById('corr-salida').value;
+  const motivo = document.getElementById('corr-motivo').value.trim();
+  if (!entrada || !salida) { err.textContent = 'Escribe la hora de entrada y de salida.'; return; }
+  if (minDe(salida) <= minDe(entrada)) { err.textContent = 'La salida debe ser después de la entrada.'; return; }
+  if (motivo.length < 5) { err.textContent = 'Escribe el motivo.'; return; }
+  btn.disabled = true; btn.textContent = 'enviando…'; err.textContent = '';
+  try {
+    const data = await api('pedirCorreccion', { verToken, registroId: corr.registroId, fecha: corr.fecha, entrada, salida, motivo });
+    if (data.code === 'pin') { mhCerrar(); return; }
+    if (data.success) { await abrirMisHoras(mh.lunes); }
+    else err.textContent = data.error || 'No se pudo enviar';
+  } catch (e) {
+    err.textContent = 'Error de conexión. Intenta de nuevo.';
+  }
+  btn.disabled = false; btn.textContent = 'enviar a administración';
 });
 
 // ── Init ───────────────────────────────────────────────────

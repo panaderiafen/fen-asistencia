@@ -1,3 +1,31 @@
+# fën asistencia · v5.3.0 (Mis horas, horario pactado y solicitudes de corrección)
+
+**App:** v5.3.0 · **Apps Script:** v5.3.0 · 2 de diciembre de 2026
+
+## Qué hay de nuevo
+- **Tablet → "mis horas"** (después del PIN): cada persona ve **solo lo suyo**:
+  - su **horario pactado** por día y sus horas semanales;
+  - la **semana día por día**: entrada, salida, horas y diferencia con lo pactado de ese día (flechas para ver hasta 8 semanas atrás);
+  - **trabajadas, pactadas y horas extra de la semana** (las extra se cuentan por semana, sobre las horas semanales, igual que antes);
+  - **"corregir"** en un registro o **"me falta"** en un día sin marca: escribe la hora correcta y el **motivo (obligatorio)**;
+  - **"mis solicitudes"**: pendiente, corregida o rechazada (con la respuesta del administrador).
+  - La pantalla se cierra sola tras 3 minutos sin tocarla. El permiso para mirar dura 10 minutos y **no sirve para marcar**.
+- **Panel → pestaña "solicitudes"** (con el número de pendientes): aprobar corrige el registro, o agrega el día que faltaba, y deja el antes y el después en `historial_cambios`. Rechazar pide un comentario, que la persona ve. Además llega un correo por cada solicitud nueva.
+- **Panel → trabajadores → "horario pactado"**: entrada y salida de cada día (vacío = libre), con la suma semanal para comparar con la planilla.
+- En la planilla aparecen solas la hoja **`solicitudes`** y la columna **J "horario"** de `trabajadores` (JSON por día). No se guarda ningún dato personal nuevo.
+
+## Instalar (en este orden)
+1. **Apps Script:** en la planilla real, **Extensiones → Apps Script**, reemplaza todo el código por `Code.gs` (v5.3.0) y guarda. **Implementar → Gestionar implementaciones → ✏️ → Versión: Nueva versión → Implementar.** La URL no cambia.
+2. **GitHub (repo fen-asistencia):** sube `tablet.html`, `admin.html`, `config.js` y este `README.md` (y `Code.gs` como respaldo).
+3. En la tablet (Fully Kiosk), recarga la página.
+
+## Revisar
+- [ ] El pie del panel dice **app v5.3.0**.
+- [ ] Panel → trabajadores → horario pactado: carga el horario de una persona y guarda.
+- [ ] Tablet: una persona entra con su PIN → **mis horas** → ve su horario y su semana.
+- [ ] Pide una corrección de prueba → llega el correo → en el panel aparece en **solicitudes** → apruébala → el registro queda corregido y en la tablet sale "corregida ✓".
+- [ ] Marcar entrada y salida sigue funcionando igual.
+
 # fën asistencia · v5.2.0 (seguridad + llavero de Fën)
 
 **App:** v5.0.1 · **Apps Script:** v5.2.0 · 2 de octubre de 2026
