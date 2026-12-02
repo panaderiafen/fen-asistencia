@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>fën · administrador</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="cierre.js?v=5.4.0"></script>
   <style>
 /* style.css — fën asistencia */
 
@@ -609,6 +610,35 @@ button:active:not(:disabled) { transform: scale(0.98); }
 .hor-dias input + input { margin-top: 4px; }
 .hor-dias .hor-lbl2 { font-size: 10px; color: var(--text-muted); text-align: left; }
 .hor-pie { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 12px; color: var(--text-muted); }
+/* v5.4.0 · vacaciones y cierre */
+.vac-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem; margin-bottom: 12px; }
+.vac-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.vac-cab b { font-size: 15px; } .vac-cab span { font-size: 12px; color: var(--text-muted); }
+.vac-rango { font-size: 14px; margin: 6px 0; font-variant-numeric: tabular-nums; }
+.vac-com { font-size: 14px; background: var(--surface); border-radius: var(--radius-sm); padding: 8px 10px; margin-bottom: 8px; }
+.vac-acciones { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.vac-acciones input[type=text], .sol-form input[type=text] { flex: 1; min-width: 200px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 14px; font-family: inherit; background: var(--white); }
+.vac-acciones .btn-primary, .vac-acciones .btn-secondary { display: inline-flex; align-items: center; padding: 8px 14px; font-size: 14px; line-height: 1.2; }
+.vac-archivo { font-size: 13px; }
+.cierre-card { background: var(--white); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem; margin-top: 14px; }
+.cierre-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.cierre-cab b { font-size: 15px; } .cierre-cab span { font-size: 12px; color: var(--text-muted); }
+.cierre-dias { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin-bottom: 10px; }
+.cierre-dia { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 5px 6px; font-size: 11px; text-align: center; }
+.cierre-dia b { display: block; font-size: 12px; font-weight: 600; }
+.cierre-dia small { display: block; color: var(--text-muted); margin-bottom: 3px; }
+.cierre-dia select { width: 100%; font-size: 12px; padding: 2px; }
+.cierre-dia.e-normal { background: #eef7f2; } .cierre-dia.e-vacaciones, .cierre-dia.e-permiso, .cierre-dia.e-licencia { background: var(--ember-light); }
+.cierre-dia.e-falta { background: #fcebeb; } .cierre-dia.e-libre, .cierre-dia.e-feriado { background: var(--surface); }
+.cierre-tabla { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.cierre-tabla th { font-size: 11px; font-weight: 600; color: var(--text-muted); text-align: right; padding: 4px 6px; }
+.cierre-tabla th:first-child, .cierre-tabla td:first-child { text-align: left; white-space: nowrap; width: 30%; }
+.cierre-tabla th:nth-child(n+2) { width: 23%; }
+.cierre-tabla td { padding: 6px; border-top: 1px solid var(--border); text-align: right; }
+.cierre-tabla td.total { font-weight: 600; }
+.cierre-tabla .mas { color: var(--warning); } .cierre-tabla .menos { color: #0f6e56; }
+.cierre-notas { font-size: 12px; color: var(--text-muted); margin-top: 8px; line-height: 1.6; }
+.cierre-acciones { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
 @media (max-width: 640px) { .hor-dias { grid-template-columns: repeat(4, minmax(0, 1fr)); } .sol-form { grid-template-columns: 1fr 1fr; } .sol-form > div:last-child { grid-column: 1 / -1; } }
   </style>
 </head>
@@ -643,7 +673,36 @@ button:active:not(:disabled) { transform: scale(0.98); }
     <button class="tab" data-tab="bhe">honorarios</button>
     <button class="tab" data-tab="trabajadores">trabajadores</button>
     <button class="tab" data-tab="solicitudes">solicitudes<span class="badge-cuenta" id="sol-cuenta" style="display:none"></span></button>
+    <button class="tab" data-tab="vacaciones">vacaciones<span class="badge-cuenta" id="vac-cuenta" style="display:none"></span></button>
+    <button class="tab" data-tab="cierre">cierre del 25</button>
   </nav>
+
+  <div id="tab-vacaciones" class="tab-content" style="display:none;">
+    <p class="hint-text">Lo que el equipo pide desde "mis horas" en la tablet. Se cuentan días hábiles: lunes a viernes sin feriados (el sábado es inhábil para el feriado legal). Al autorizar, descarga el comprobante, imprímelo, fírmenlo los dos, escanéalo y súbelo aquí: queda en una carpeta privada de tu Drive.</p>
+    <h2 class="section-title" style="margin-top:1.5rem;">por autorizar</h2>
+    <div id="vac-pedidas"><p class="empty-state">cargando…</p></div>
+    <h2 class="section-title" style="margin-top:2rem;">autorizadas, falta subir el comprobante firmado</h2>
+    <div id="vac-autorizadas"></div>
+    <h2 class="section-title" style="margin-top:2rem;">firmadas</h2>
+    <div id="vac-firmadas"></div>
+    <h2 class="section-title" style="margin-top:2rem;">rechazadas y anuladas</h2>
+    <div id="vac-otras"></div>
+  </div>
+
+  <div id="tab-cierre" class="tab-content" style="display:none;">
+    <p class="hint-text">Solo personas con contrato. Del 1 al 25 se cuenta lo real; del 26 al fin de mes se supone el horario pactado, salvo lo que marques (vacaciones, permiso, licencia, libre o falta). Lo que pase de verdad del 26 al fin de mes se suma o se resta en el cierre del mes siguiente, como "ajuste". Las horas extra se cuentan por semana, igual que en el resto del panel.</p>
+    <div class="filter-row" style="margin-top:1rem; align-items:center;">
+      <label class="label-sm" for="cierre-mes" style="margin:0">mes</label>
+      <input type="month" id="cierre-mes" style="max-width:180px;" />
+      <span id="cierre-estado" class="hint-text" style="font-size:13px;"></span>
+    </div>
+    <div id="cierre-personas"></div>
+    <div class="cierre-acciones">
+      <button id="btn-cierre-ver" class="btn-secondary">descargar informe sin cerrar</button>
+      <button id="btn-cierre-cerrar" class="btn-primary">cerrar el mes y descargar informe</button>
+      <span id="cierre-msg" class="pin-msg"></span>
+    </div>
+  </div>
 
   <div id="tab-solicitudes" class="tab-content" style="display:none;">
     <p class="hint-text">Lo que el equipo pide corregir desde "mis horas" en la tablet. Al aprobar, el registro se corrige (o se agrega el día que faltaba) y queda el antes y el después en "historial_cambios". Al rechazar, escribe el motivo: la persona lo ve en la tablet.</p>
@@ -923,8 +982,10 @@ const Sheets = (() => {
   }
 
   async function getPendientes() { return (await cargar()).solicitudesPendientes || 0; }   // v5.3.0
+  async function getVacaciones() { return (await cargar()).vacaciones || []; }               // v5.4.0
+  async function getCierres() { return (await cargar()).cierres || []; }
   return {
-    getWorkers, getWorkerByEmail, getPendientes,
+    getWorkers, getWorkerByEmail, getPendientes, getVacaciones, getCierres,
     getRecords,
     getFeriados, isFeriado,
     getBonos, agregarBono,
@@ -2243,6 +2304,228 @@ const PDF = (() => {
     }));
   }
   document.querySelector('.tab[data-tab="solicitudes"]').addEventListener('click', cargarSolicitudes);
+
+  // ── v5.4.0 · utilidades comunes ────────────────────────
+  const MESES_L = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  const nombreMesDe = m => MESES_L[+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4);
+  const fLarga = f => new Date(f + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const fCorta = f => new Date(f + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'short', day: 'numeric', month: 'short' });
+  const hm = (h, signo) => { const neg = h < 0, m = Math.round(Math.abs(h) * 60); return (signo ? (neg ? '−' : m ? '+' : '') : (neg ? '−' : '')) + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+  const msgEn = (el, txt, tipo) => { el.style.color = tipo === 'ok' ? '#2d8a4e' : tipo === 'error' ? 'var(--warning)' : 'var(--text-muted)'; el.textContent = txt; };
+  function pdfCabecera(doc, titulo, subtitulo) {
+    doc.setFillColor(40, 35, 30); doc.rect(0, 0, 210, 22, 'F');
+    doc.setTextColor(245, 235, 215); doc.setFontSize(18); doc.setFont('helvetica', 'bold'); doc.text('fën', 14, 14);
+    doc.setFontSize(10); doc.setFont('helvetica', 'normal'); doc.text(titulo, 35, 10);
+    doc.setFontSize(8); doc.setTextColor(180, 160, 130); doc.text(subtitulo, 35, 16); doc.setTextColor(40, 35, 30);
+  }
+  let allVacaciones = await Sheets.getVacaciones();
+  let allCierres = await Sheets.getCierres();
+
+  // ── v5.4.0 · Vacaciones ────────────────────────────────
+  function cuentaVacaciones() {
+    const n = allVacaciones.filter(v => v.estado === 'pedida').length, el = document.getElementById('vac-cuenta');
+    el.textContent = n; el.style.display = n ? '' : 'none';
+  }
+  cuentaVacaciones();
+
+  function comprobanteVacaciones(v) {
+    const { jsPDF } = window.jspdf, doc = new jsPDF(), E = FEN_CONFIG.EMPRESA || {};
+    pdfCabecera(doc, 'Comprobante de feriado (vacaciones)', E.nombre || '');
+    let y = 40;
+    doc.setFontSize(14); doc.setFont('helvetica', 'bold'); doc.text('Comprobante de feriado legal', 105, y, { align: 'center' }); y += 14;
+    doc.setFontSize(10); doc.setFont('helvetica', 'normal');
+    const fila = (l, t) => { doc.setFont('helvetica', 'bold'); doc.text(l, 20, y); doc.setFont('helvetica', 'normal'); doc.text(t, 70, y, { maxWidth: 120 }); y += 8; };
+    fila('Empleador:', (E.nombre || '') + (E.rut ? '  ·  RUT ' + E.rut : ''));
+    fila('Trabajador(a):', v.nombre);
+    fila('RUT:', '______________________________');
+    fila('Desde:', fLarga(v.desde));
+    fila('Hasta:', fLarga(v.hasta));
+    fila('Días hábiles:', String(v.dias) + ' (lunes a viernes, sin feriados)');
+    fila('Solicitado:', (v.creada || '').slice(0, 10) + (v.comentario ? '  ·  ' + v.comentario : ''));
+    fila('Autorizado:', v.resueltaEn || Sheets.formatDate(new Date()));
+    y += 6;
+    doc.setFontSize(9);
+    doc.text('Se deja constancia de que el trabajador(a) individualizado(a) hará uso de feriado en las fechas indicadas, ' +
+      'equivalentes a los días hábiles señalados. Para el cómputo del feriado, el sábado se considera inhábil (art. 69 del Código del Trabajo).', 20, y, { maxWidth: 170 });
+    y += 40;
+    doc.line(25, y, 90, y); doc.line(120, y, 185, y);
+    doc.text('Firma trabajador(a)', 57, y + 5, { align: 'center' }); doc.text('Firma empleador', 152, y + 5, { align: 'center' });
+    y += 18;
+    doc.text((E.ciudad || '') + ', ______ de __________________ de ________', 20, y);
+    doc.save('comprobante_vacaciones_' + v.nombre.replace(/\s+/g, '_') + '_' + v.desde + '.pdf');
+  }
+
+  const leerBase64 = archivo => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = mal; r.readAsDataURL(archivo); });
+
+  function pintarVacaciones() {
+    const tarjeta = (v, botones) => `<div class="vac-card" data-vac="${esc(v.id)}">
+        <div class="vac-cab"><b>${esc(v.nombre)}</b><span>pedida ${esc((v.creada || '').slice(0, 10))}${v.resueltaEn ? ' · ' + esc(v.estado) + ' ' + esc(v.resueltaEn) : ''}</span></div>
+        <div class="vac-rango">${esc(fCorta(v.desde))} → ${esc(fCorta(v.hasta))} · <b>${esc(v.dias)} días hábiles</b></div>
+        ${v.comentario ? `<div class="vac-com">${esc(v.comentario)}</div>` : ''}${v.respuesta ? `<div class="hint-text" style="font-size:13px">respuesta: ${esc(v.respuesta)}</div>` : ''}
+        ${botones}</div>`;
+    const ord = xs => xs.slice().sort((a, b) => a.desde < b.desde ? -1 : 1);
+    const pedidas = ord(allVacaciones.filter(v => v.estado === 'pedida'));
+    const autorizadas = ord(allVacaciones.filter(v => v.estado === 'autorizada'));
+    const firmadas = ord(allVacaciones.filter(v => v.estado === 'firmada')).reverse().slice(0, 40);
+    const otras = allVacaciones.filter(v => v.estado === 'rechazada' || v.estado === 'anulada').slice(-20).reverse();
+    document.getElementById('vac-pedidas').innerHTML = pedidas.map(v => tarjeta(v, `<div class="vac-acciones">
+        <button class="btn-primary" data-vac-accion="autorizar">autorizar</button>
+        <input type="text" data-vac-com maxlength="300" placeholder="comentario (obligatorio si rechazas)">
+        <button class="btn-secondary" data-vac-accion="rechazar">rechazar</button><span class="pin-msg" data-msg></span></div>`)).join('') || '<p class="empty-state">no hay solicitudes por autorizar</p>';
+    const subir = `<label class="btn-secondary" style="cursor:pointer">subir firmado<input type="file" accept="application/pdf,image/jpeg,image/png" data-vac-subir hidden></label>`;
+    const anular = `<input type="text" data-vac-com maxlength="300" placeholder="motivo si se anula"><button class="btn-secondary" data-vac-accion="anular">anular</button>`;
+    document.getElementById('vac-autorizadas').innerHTML = autorizadas.map(v => tarjeta(v, `<div class="vac-acciones">
+        <button class="btn-primary" data-vac-pdf>descargar comprobante</button>${subir}${anular}<span class="pin-msg" data-msg></span></div>`)).join('') || '<p class="empty-state">nada pendiente de firma</p>';
+    document.getElementById('vac-firmadas').innerHTML = firmadas.map(v => tarjeta(v, `<div class="vac-acciones">
+        <a class="vac-archivo" href="https://drive.google.com/file/d/${encodeURIComponent(v.archivoId)}/view" target="_blank" rel="noopener">ver comprobante firmado ↗</a>
+        <button class="btn-secondary" data-vac-pdf>comprobante en blanco</button>${subir.replace('subir firmado', 'reemplazar')}${anular}<span class="pin-msg" data-msg></span></div>`)).join('') || '<p class="empty-state">todavía no hay</p>';
+    document.getElementById('vac-otras').innerHTML = otras.map(v => `<div class="record-row"><span class="record-date">${esc(v.nombre)}</span><span>${esc(fCorta(v.desde))} → ${esc(fCorta(v.hasta))}</span><span class="record-times">${esc(v.respuesta || '')}</span><span class="sol-estado rechazada">${esc(v.estado)}</span></div>`).join('') || '<p class="empty-state">no hay</p>';
+
+    document.querySelectorAll('#tab-vacaciones [data-vac-accion]').forEach(b => b.addEventListener('click', async () => {
+      const card = b.closest('[data-vac]'), msg = card.querySelector('[data-msg]'), com = (card.querySelector('[data-vac-com]') || {}).value || '';
+      const accion = b.dataset.vacAccion;
+      if (accion !== 'autorizar' && !com.trim()) { msgEn(msg, accion === 'anular' ? 'escribe el motivo de la anulación' : 'escribe por qué la rechazas', 'error'); return; }
+      if (accion === 'anular' && !confirm('¿Anular estas vacaciones? La persona lo verá en la tablet.')) return;
+      card.querySelectorAll('button,input').forEach(x => x.disabled = true); msgEn(msg, 'guardando...');
+      try {
+        const r = await api('resolverVacaciones', { id: card.dataset.vac, accion, comentario: com.trim() });
+        if (r.success) { await recargarVacaciones(); if (accion === 'autorizar') { const v = allVacaciones.find(x => x.id === card.dataset.vac); if (v) comprobanteVacaciones(v); } return; }
+        msgEn(msg, r.error || 'error', 'error');
+      } catch (e) { msgEn(msg, 'error de conexión', 'error'); }
+      card.querySelectorAll('button,input').forEach(x => x.disabled = false);
+    }));
+    document.querySelectorAll('#tab-vacaciones [data-vac-pdf]').forEach(b => b.addEventListener('click', () => {
+      const v = allVacaciones.find(x => x.id === b.closest('[data-vac]').dataset.vac); if (v) comprobanteVacaciones(v);
+    }));
+    document.querySelectorAll('#tab-vacaciones [data-vac-subir]').forEach(inp => inp.addEventListener('change', async () => {
+      const card = inp.closest('[data-vac]'), msg = card.querySelector('[data-msg]'), f = inp.files[0];
+      if (!f) return;
+      if (f.size > 8 * 1024 * 1024) { msgEn(msg, 'pesa más de 8 MB: escanéalo en menor calidad', 'error'); return; }
+      msgEn(msg, 'subiendo...');
+      try {
+        const r = await api('subirComprobante', { id: card.dataset.vac, mime: f.type, base64: await leerBase64(f) });
+        if (r.success) { await recargarVacaciones(); return; }
+        msgEn(msg, r.error || 'error', 'error');
+      } catch (e) { msgEn(msg, 'error de conexión', 'error'); }
+    }));
+  }
+  async function recargarVacaciones() {
+    try { const r = await api('listarVacaciones'); if (r.vacaciones) allVacaciones = r.vacaciones; } catch (e) { /* se queda con lo que había */ }
+    cuentaVacaciones(); pintarVacaciones();
+  }
+  document.querySelector('.tab[data-tab="vacaciones"]').addEventListener('click', recargarVacaciones);
+
+  // ── v5.4.0 · Cierre del 25 ─────────────────────────────
+  const proyCambios = {};   // { email: { fecha: estado } } lo que se cambió en pantalla
+  const ESTADO_TXT = { normal: 'normal', vacaciones: 'vacaciones', permiso: 'permiso', licencia: 'licencia', libre: 'libre', falta: 'falta', feriado: 'feriado' };
+  const hoyStr = Sheets.formatDate(new Date());
+  const inputMes = document.getElementById('cierre-mes');
+  inputMes.value = (() => { const d = new Date(); if (d.getDate() < 20) d.setDate(0); return Sheets.formatDate(d).slice(0, 7); })();
+  let cierreActual = null;
+
+  function calcularCierre() {
+    return Cierre.cierreMes({ workers: allWorkers, records: allRecords, mes: inputMes.value, hoy: hoyStr,
+      proyecciones: proyCambios, feriados: allFeriados.map(f => f.fecha), bonos: allBonos, vacaciones: allVacaciones, cierres: allCierres });
+  }
+  function pintarCierre() {
+    if (!/^\d{4}-\d{2}$/.test(inputMes.value)) return;
+    const c = cierreActual = calcularCierre(), guardado = allCierres.find(x => x.mes === c.mes);
+    document.getElementById('cierre-estado').textContent = (guardado ? `cerrado el ${guardado.cerradoEn}${guardado.por ? ' por ' + guardado.por : ''} · si lo cierras de nuevo, reemplaza al anterior. ` : 'todavía sin cerrar. ')
+      + (c.hayCierreAnterior ? `incluye el ajuste del cierre de ${nombreMesDe(c.mesAnterior)}.` : `no hay cierre de ${nombreMesDe(c.mesAnterior)}: no hay ajuste.`);
+    const real = `real hasta el ${+c.realHasta.slice(8)}`, cel = (v, signo, clase) => `<td class="${clase || ''} ${signo && v > 0.004 ? 'mas' : signo && v < -0.004 ? 'menos' : ''}">${v}</td>`;
+    document.getElementById('cierre-personas').innerHTML = c.personas.map(p => {
+      const w = p.worker, a = p.ajuste;
+      const diasHtml = Object.keys(p.proy).sort().map(f => `<div class="cierre-dia e-${p.proy[f]}"><b>${esc(fCorta(f))}</b><small>${esc(Cierre.tramo(w, f).replace('-', '–') || 'sin horario')}</small>
+          <select data-proy="${esc(w.email)}" data-fecha="${f}" aria-label="${esc(w.nombre)} ${f}">${Cierre.ESTADOS.map(e => `<option value="${e}" ${p.proy[f] === e ? 'selected' : ''}>${ESTADO_TXT[e]}</option>`).join('')}</select></div>`).join('');
+      const filas = [
+        ['horas trabajadas', hm(p.mes.totalHoras), a ? hm(a.totalHoras, true) : '—', hm(p.mes.totalHoras + (a ? a.totalHoras : 0)), a && a.totalHoras],
+        ['horas extra', hm(p.mes.horasExtras), a ? hm(a.horasExtras, true) : '—', hm(p.total.horasExtras), a && a.horasExtras],
+        ['horas de menos', hm(p.mes.horasMenos), a ? hm(a.horasMenos, true) : '—', hm(p.total.horasMenos), a && a.horasMenos],
+        ['inasistencias', p.mes.inasistencias.length, a ? (a.inasistenciasNuevas.length - a.inasistenciasQuitadas.length || 0) : '—', p.total.inasistencias, a && (a.inasistenciasNuevas.length - a.inasistenciasQuitadas.length)],
+        ['horas en feriado', hm(p.mes.horasFeriado), a ? hm(a.horasFeriado, true) : '—', hm(p.total.horasFeriado), a && a.horasFeriado],
+        ['bonos', '$' + p.mes.bonosTotal.toLocaleString('es-CL'), a ? '$' + a.bonosTotal.toLocaleString('es-CL') : '—', '$' + p.total.bonosTotal.toLocaleString('es-CL'), a && a.bonosTotal],
+      ].map(([l, m, aj, t, n]) => `<tr><td>${l}</td><td>${m}</td>${cel(aj, true)}<td class="total">${t}</td></tr>`).join('');
+      const notas = [
+        p.mes.inasistencias.length ? 'inasistencias: ' + p.mes.inasistencias.map(fCorta).join(', ') : '',
+        p.mes.justificados.length ? 'justificados: ' + p.mes.justificados.map(j => fCorta(j.fecha) + ' ' + j.estado).join(', ') : '',
+        p.mes.horasMenosDetalle.length ? 'horas de menos: ' + p.mes.horasMenosDetalle.map(x => fCorta(x.fecha) + ' ' + hm(x.horas)).join(', ') : '',
+        a && a.inasistenciasNuevas.length ? `ajuste ${nombreMesDe(c.mesAnterior)}, inasistencias nuevas: ` + a.inasistenciasNuevas.map(fCorta).join(', ') : '',
+        a && a.inasistenciasQuitadas.length ? `ajuste ${nombreMesDe(c.mesAnterior)}, ya no son inasistencia: ` + a.inasistenciasQuitadas.map(fCorta).join(', ') : '',
+        p.mes.diasProyectados ? `proyectado: ${p.mes.diasProyectados} días normales, ${hm(p.mes.horasProyectadas)} h` : '',
+      ].filter(Boolean).map(esc).join('<br>');
+      return `<div class="cierre-card">
+        <div class="cierre-cab"><b>${esc(w.nombre)}</b><span>contrato ${w.horasSemana} h semanales${Object.keys(w.horario || {}).length ? '' : ' · sin horario pactado: se reparten las horas semanales'}</span></div>
+        ${diasHtml ? `<div class="hint-text" style="font-size:12px;margin-bottom:6px">¿trabaja normal del ${+c.proyDesde.slice(8)} al ${+c.hasta.slice(8)}?</div><div class="cierre-dias">${diasHtml}</div>` : ''}
+        <table class="cierre-tabla"><thead><tr><th></th><th>${esc(nombreMesDe(c.mes))} (${real} + proyección)</th><th>ajuste ${esc(nombreMesDe(c.mesAnterior))}</th><th>a informar</th></tr></thead><tbody>${filas}</tbody></table>
+        ${notas ? `<div class="cierre-notas">${notas}</div>` : ''}</div>`;
+    }).join('') || '<p class="empty-state" style="margin-top:1rem">no hay personas con contrato activas</p>';
+    document.querySelectorAll('[data-proy]').forEach(sel => sel.addEventListener('change', () => {
+      (proyCambios[sel.dataset.proy] = proyCambios[sel.dataset.proy] || {})[sel.dataset.fecha] = sel.value;
+      pintarCierre();
+    }));
+  }
+
+  function informeCierre(c) {
+    const { jsPDF } = window.jspdf, doc = new jsPDF();
+    pdfCabecera(doc, `Informe para liquidación — ${nombreMesDe(c.mes)}`, `Personas con contrato · real hasta el ${+c.realHasta.slice(8)}, proyectado del ${+c.proyDesde.slice(8)} al ${+c.hasta.slice(8)}`);
+    let y = 30;
+    doc.setFontSize(8); doc.setTextColor(100, 95, 90);
+    doc.text(`Del 1 al ${+c.realHasta.slice(8)} se informa lo real. Del ${+c.proyDesde.slice(8)} al ${+c.hasta.slice(8)} se supone el horario pactado, salvo lo indicado. ` +
+      (c.hayCierreAnterior ? `La columna "ajuste" corrige lo informado en ${nombreMesDe(c.mesAnterior)} con lo que ocurrió de verdad.` : `No hay cierre de ${nombreMesDe(c.mesAnterior)}, por eso no hay ajuste.`), 14, y, { maxWidth: 182 });
+    y += 10; doc.setTextColor(40, 35, 30);
+    const cols = [['Trabajador', 38], ['H. sem.', 14], ['H. trab.', 16], ['Extra mes', 17], ['Ajuste', 15], ['Extra total', 18], ['H. menos', 17], ['Inasist.', 15], ['H. feriado', 17], ['Bonos', 15]];
+    doc.setFillColor(40, 35, 30); doc.rect(14, y, 182, 7, 'F'); doc.setTextColor(245, 235, 215); doc.setFontSize(7); doc.setFont('helvetica', 'bold');
+    let x = 16; cols.forEach(([h, w]) => { doc.text(h, x, y + 5); x += w; }); doc.setFont('helvetica', 'normal'); y += 7;
+    c.personas.forEach((p, i) => {
+      if (i % 2 === 0) { doc.setFillColor(250, 247, 242); doc.rect(14, y, 182, 7, 'F'); }
+      doc.setTextColor(40, 35, 30);
+      const a = p.ajuste;
+      const vals = [p.worker.nombre, p.worker.horasSemana + ' h', hm(p.mes.totalHoras), hm(p.mes.horasExtras), a ? hm(a.horasExtras, true) : '—', hm(p.total.horasExtras),
+                    hm(p.total.horasMenos), String(p.total.inasistencias), hm(p.total.horasFeriado), '$' + p.total.bonosTotal.toLocaleString('es-CL')];
+      x = 16; vals.forEach((v, k) => { doc.text(String(v), x, y + 5, { maxWidth: cols[k][1] - 2 }); x += cols[k][1]; });
+      y += 7;
+    });
+    y += 8;
+    c.personas.forEach(p => {
+      const a = p.ajuste, lineas = [
+        p.mes.inasistencias.length ? 'Inasistencias del mes: ' + p.mes.inasistencias.join(', ') : '',
+        p.mes.justificados.length ? 'Justificados: ' + p.mes.justificados.map(j => j.fecha + ' ' + j.estado + (j.proyectado ? ' (previsto)' : '')).join(', ') : '',
+        p.mes.horasMenosDetalle.length ? 'Horas de menos: ' + p.mes.horasMenosDetalle.map(z => z.fecha + ' ' + hm(z.horas)).join(', ') : '',
+        p.mes.feriadosDetalle.length ? 'Feriados trabajados: ' + p.mes.feriadosDetalle.map(z => z.fecha + ' ' + hm(z.horas)).join(', ') : '',
+        p.mes.bonosDetalle.length ? 'Bonos: ' + p.mes.bonosDetalle.map(b => b.fecha + ' $' + (b.monto || 0).toLocaleString('es-CL') + ' ' + (b.concepto || '')).join(', ') : '',
+        a ? `Ajuste ${nombreMesDe(c.mesAnterior)}: extra ${hm(a.horasExtras, true)}, horas de menos ${hm(a.horasMenos, true)}, horas en feriado ${hm(a.horasFeriado, true)}, bonos $${a.bonosTotal.toLocaleString('es-CL')}` +
+          (a.inasistenciasNuevas.length ? `; inasistencias nuevas: ${a.inasistenciasNuevas.join(', ')}` : '') + (a.inasistenciasQuitadas.length ? `; ya no son inasistencia: ${a.inasistenciasQuitadas.join(', ')}` : '') : '',
+        `Proyectado del ${+c.proyDesde.slice(8)} al ${+c.hasta.slice(8)}: ` + Object.keys(p.proy).sort().map(f => +f.slice(8) + ' ' + p.proy[f]).join(', '),
+      ].filter(Boolean);
+      if (y > 255) { doc.addPage(); y = 20; }
+      doc.setFontSize(9); doc.setFont('helvetica', 'bold'); doc.setTextColor(186, 117, 23); doc.text(p.worker.nombre, 14, y); y += 5;
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(40, 35, 30);
+      lineas.forEach(t => { const partes = doc.splitTextToSize(t, 182); if (y + partes.length * 3.6 > 285) { doc.addPage(); y = 20; } doc.text(partes, 14, y); y += partes.length * 3.6 + 1; });
+      y += 4;
+    });
+    const n = doc.getNumberOfPages();
+    for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(150, 140, 130); doc.text(`Página ${i} de ${n}`, 105, 290, { align: 'center' }); doc.text(`Generado el ${new Date().toLocaleDateString('es-CL')}`, 196, 290, { align: 'right' }); }
+    doc.save(`fen_informe_liquidacion_${c.mes}.pdf`);
+  }
+
+  inputMes.addEventListener('change', () => { Object.keys(proyCambios).forEach(k => delete proyCambios[k]); pintarCierre(); });
+  document.querySelector('.tab[data-tab="cierre"]').addEventListener('click', pintarCierre);
+  document.getElementById('btn-cierre-ver').addEventListener('click', () => { pintarCierre(); if (cierreActual) informeCierre(cierreActual); });
+  document.getElementById('btn-cierre-cerrar').addEventListener('click', async () => {
+    const msg = document.getElementById('cierre-msg'), b = document.getElementById('btn-cierre-cerrar');
+    pintarCierre(); const c = cierreActual; if (!c || !c.personas.length) return;
+    const ya = allCierres.find(x => x.mes === c.mes);
+    if (!confirm(ya ? `${nombreMesDe(c.mes)} ya se cerró el ${ya.cerradoEn}. ¿Cerrarlo de nuevo? Reemplaza lo informado (el anterior queda como historial).` : `¿Cerrar ${nombreMesDe(c.mes)}? Lo que informes queda guardado para calcular el ajuste del mes siguiente.`)) return;
+    b.disabled = true; msgEn(msg, 'guardando...');
+    try {
+      const r = await api('guardarCierre', { mes: c.mes, datos: Cierre.datosParaGuardar(c) });
+      if (r.success) {
+        allCierres = allCierres.filter(x => x.mes !== c.mes).concat([{ mes: c.mes, cerradoEn: r.cerradoEn, por: '', datos: Cierre.datosParaGuardar(c) }]);
+        msgEn(msg, '✓ cerrado', 'ok'); informeCierre(c); pintarCierre();
+      } else msgEn(msg, r.error || 'error', 'error');
+    } catch (e) { msgEn(msg, 'error de conexión', 'error'); }
+    b.disabled = false;
+  });
 
   // ── Seguridad (v5) ─────────────────────────────────────
   document.getElementById('version-pie').textContent =

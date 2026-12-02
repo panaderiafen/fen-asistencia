@@ -454,6 +454,13 @@
     .corr-campos input:focus, .corr-motivo textarea:focus { outline: none; border-color: var(--ember); }
     .corr-botones { display: flex; gap: 12px; }
     .corr-botones button { flex: 1; }
+    .mh-card-cab { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .mh-card-cab h3 { margin: 0; }
+    .mh-vac { display: flex; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid rgba(245,237,215,0.08); font-size: 14px; }
+    .mh-vac:first-of-type { border-top: none; }
+    .mh-vac .q { flex: 1; } .mh-vac .r { display: block; font-size: 12px; color: rgba(245,237,215,0.5); margin-top: 2px; }
+    .mh-estado.autorizada, .mh-estado.firmada { color: #5dcaa5; } .mh-estado.anulada { color: rgba(245,237,215,0.4); }
+    .vac-dias { background: rgba(93,202,165,0.12); color: #9fe1cb; border-radius: 10px; padding: 0.7rem 1rem; font-size: 15px; }
     .corr-botones .btn-confirmar-solicitud { flex: 2; white-space: nowrap; font-size: 17px; padding: 1rem 1.25rem; }
 
     /* ── Loading ── */
@@ -573,6 +580,7 @@
     <div class="mh-totales" id="mh-totales"></div>
     <p class="mh-nota" id="mh-nota-extra"></p>
     <div class="mh-card" id="mh-solicitudes-card" style="display:none"><h3>mis solicitudes</h3><div id="mh-solicitudes"></div></div>
+    <div class="mh-card"><div class="mh-card-cab"><h3>mis vacaciones</h3><button class="mh-accion" id="btn-pedir-vac">pedir vacaciones</button></div><div id="mh-vacaciones"></div></div>
   </div>
 </div>
 
@@ -592,6 +600,25 @@
       <button class="btn-confirmar-solicitud" id="btn-corr-enviar">enviar a administración</button>
     </div>
     <p class="mh-nota">El administrador la revisa y la aprueba o la rechaza. Lo verás en "mis solicitudes". Tu registro no cambia hasta que se apruebe.</p>
+  </div>
+</div>
+
+<!-- v5.4.0 · Pantalla 8: Pedir vacaciones -->
+<div class="screen screen-correccion" id="screen-vacaciones">
+  <div class="mh-wrap" style="max-width:520px">
+    <div class="mh-titulo">pedir vacaciones</div>
+    <div class="corr-campos">
+      <div><label for="vac-desde">desde</label><input type="date" id="vac-desde" /></div>
+      <div><label for="vac-hasta">hasta</label><input type="date" id="vac-hasta" /></div>
+    </div>
+    <div class="vac-dias" id="vac-dias">elige las fechas</div>
+    <div class="corr-motivo"><label for="vac-com">comentario (opcional)</label><textarea id="vac-com" maxlength="300" placeholder="por ejemplo: viaje familiar"></textarea></div>
+    <p class="pin-error" id="vac-error"></p>
+    <div class="corr-botones">
+      <button class="btn-back" id="btn-vac-cancelar" style="margin-top:0">cancelar</button>
+      <button class="btn-confirmar-solicitud" id="btn-vac-enviar">enviar a administración</button>
+    </div>
+    <p class="mh-nota">Se cuentan días hábiles: lunes a viernes, sin feriados (el sábado es inhábil para las vacaciones). El administrador la autoriza o la rechaza; después firman el comprobante. Lo verás en "mis vacaciones".</p>
   </div>
 </div>
 
@@ -941,7 +968,7 @@ function mhTocar() {
   clearTimeout(mhInactivo);
   mhInactivo = setTimeout(mhCerrar, 180000);
 }
-['screen-mishoras', 'screen-correccion'].forEach(id => {
+['screen-mishoras', 'screen-correccion', 'screen-vacaciones'].forEach(id => {
   ['click', 'input', 'scroll', 'touchstart'].forEach(ev => document.getElementById(id).addEventListener(ev, mhTocar, { passive: true }));
 });
 function mhCerrar() {
@@ -991,11 +1018,12 @@ function pintarMisHoras() {
     const n = diaSemana(f), pact = horasTramo(hor[n]);
     const regs = d.registros.filter(r => r.fecha === f);
     const feriado = (d.feriados || []).includes(f);
+    const enVac = (d.vacaciones || []).some(v => (v.estado === 'autorizada' || v.estado === 'firmada') && v.desde <= f && v.hasta >= f);
     const clase = f === d.hoy ? 'hoy' : '';
     if (!regs.length) {
-      const s = solDe(null, f), falta = !!hor[n] && !feriado && f < d.hoy;
-      filas += `<tr class="${clase} ${falta ? 'falta' : ''}"><td>${fechaCorta(f)}</td><td class="suave" colspan="2">${feriado ? 'feriado' : hor[n] ? (f < d.hoy ? 'sin marca' : '—') : 'libre'}</td><td class="num suave">—</td><td class="num suave">—</td>
-        <td class="num">${s && s.estado === 'pendiente' ? estadoHtml(s) : `${s ? estadoHtml(s) + ' ' : ''}<button class="mh-accion" data-falta="${f}">me falta</button>`}</td></tr>`;
+      const s = solDe(null, f), falta = !!hor[n] && !feriado && !enVac && f < d.hoy;
+      filas += `<tr class="${clase} ${falta ? 'falta' : ''}"><td>${fechaCorta(f)}</td><td class="suave" colspan="2">${enVac ? 'vacaciones' : feriado ? 'feriado' : hor[n] ? (f < d.hoy ? 'sin marca' : '—') : 'libre'}</td><td class="num suave">—</td><td class="num suave">—</td>
+        <td class="num">${enVac ? '' : s && s.estado === 'pendiente' ? estadoHtml(s) : `${s ? estadoHtml(s) + ' ' : ''}<button class="mh-accion" data-falta="${f}">me falta</button>`}</td></tr>`;
       continue;
     }
     const horasDia = regs.reduce((a, r) => a + (r.horas || 0), 0);
@@ -1030,6 +1058,18 @@ function pintarMisHoras() {
   document.getElementById('mh-solicitudes-card').style.display = lista.length ? '' : 'none';
   document.getElementById('mh-solicitudes').innerHTML = lista.map(s => `<div class="mh-sol"><span class="q">${fechaCorta(s.fecha)} · ${s.registroId ? `${esc(s.entradaAntes)} – ${esc(s.salidaAntes || 'sin salida')} → ` : 'agregar '}${esc(s.entrada)} – ${esc(s.salida)}
       <span class="r">${esc(s.motivo)}${s.respuesta ? ' · respuesta: ' + esc(s.respuesta) : ''}</span></span>${estadoHtml(s)}</div>`).join('');
+
+  const vacs = (d.vacaciones || []).slice().sort((a, b) => (a.desde < b.desde ? 1 : -1));
+  const VAC_TXT = { pedida: 'pedida ⏳', autorizada: 'autorizada ✓', firmada: 'firmada ✓', rechazada: 'rechazada ✗', anulada: 'anulada' };
+  document.getElementById('mh-vacaciones').innerHTML = vacs.length ? vacs.map(v => `<div class="mh-vac"><span class="q">${fechaCorta(v.desde)} → ${fechaCorta(v.hasta)} · ${v.dias} días hábiles
+      <span class="r">${esc(v.comentario || '')}${v.respuesta ? (v.comentario ? ' · ' : '') + 'respuesta: ' + esc(v.respuesta) : ''}</span></span>
+      <span class="mh-estado ${esc(v.estado)}">${VAC_TXT[v.estado] || esc(v.estado)}</span>${v.estado === 'pedida' ? `<button class="mh-accion" data-retirar="${esc(v.id)}">retirar</button>` : ''}</div>`).join('')
+    : '<p class="mh-nota">no tienes vacaciones registradas en la app</p>';
+  document.querySelectorAll('#mh-vacaciones [data-retirar]').forEach(b => b.addEventListener('click', async () => {
+    b.disabled = true; b.textContent = 'retirando…';
+    try { const r = await api('anularMisVacaciones', { verToken, id: b.dataset.retirar }); if (r.code === 'pin') { mhCerrar(); return; } if (!r.success) alert(r.error || 'No se pudo retirar'); } catch (e) { alert('Error de conexión'); }
+    abrirMisHoras(mh.lunes);
+  }));
 
   document.querySelectorAll('#mh-dias [data-reg]').forEach(b => b.addEventListener('click', () => abrirCorreccion(d.registros.find(r => r.id === b.dataset.reg), null)));
   document.querySelectorAll('#mh-dias [data-falta]').forEach(b => b.addEventListener('click', () => abrirCorreccion(null, b.dataset.falta)));
@@ -1072,6 +1112,45 @@ document.getElementById('btn-corr-enviar').addEventListener('click', async () =>
   } catch (e) {
     err.textContent = 'Error de conexión. Intenta de nuevo.';
   }
+  btn.disabled = false; btn.textContent = 'enviar a administración';
+});
+
+// ── v5.4.0 · Pedir vacaciones ──────────────────────────────
+function diasHabilesTablet(desde, hasta) {
+  if (!desde || !hasta || hasta < desde) return null;
+  const fer = new Set((mh && mh.feriadosProximos) || []);
+  let n = 0;
+  for (let f = desde; f <= hasta; f = fechaDe(f, 1)) { const w = new Date(f + 'T12:00:00').getDay(); if (w >= 1 && w <= 5 && !fer.has(f)) n++; }
+  return n;
+}
+function contarVac() {
+  const desde = document.getElementById('vac-desde').value, hasta = document.getElementById('vac-hasta').value, el = document.getElementById('vac-dias');
+  if (desde && !hasta) document.getElementById('vac-hasta').value = desde;
+  const n = diasHabilesTablet(desde, document.getElementById('vac-hasta').value);
+  el.textContent = n === null ? (desde && hasta ? 'la fecha de término debe ser igual o después del inicio' : 'elige las fechas') : `${n} ${n === 1 ? 'día hábil' : 'días hábiles'}`;
+}
+['vac-desde', 'vac-hasta'].forEach(id => document.getElementById(id).addEventListener('change', contarVac));
+document.getElementById('btn-pedir-vac').addEventListener('click', () => {
+  mhTocar();
+  const hoy = mh ? mh.hoy : '';
+  ['vac-desde', 'vac-hasta'].forEach(id => { const i = document.getElementById(id); i.value = ''; i.min = hoy ? fechaDe(hoy, -7) : ''; });
+  document.getElementById('vac-com').value = ''; document.getElementById('vac-error').textContent = '';
+  contarVac();
+  showScreen('screen-vacaciones');
+});
+document.getElementById('btn-vac-cancelar').addEventListener('click', () => { showScreen('screen-mishoras'); mhTocar(); });
+document.getElementById('btn-vac-enviar').addEventListener('click', async () => {
+  const btn = document.getElementById('btn-vac-enviar'), err = document.getElementById('vac-error');
+  const desde = document.getElementById('vac-desde').value, hasta = document.getElementById('vac-hasta').value;
+  if (!desde || !hasta) { err.textContent = 'Elige la fecha de inicio y de término.'; return; }
+  if (hasta < desde) { err.textContent = 'La fecha de término debe ser igual o después del inicio.'; return; }
+  btn.disabled = true; btn.textContent = 'enviando…'; err.textContent = '';
+  try {
+    const data = await api('pedirVacaciones', { verToken, desde, hasta, comentario: document.getElementById('vac-com').value.trim() });
+    if (data.code === 'pin') { mhCerrar(); return; }
+    if (data.success) await abrirMisHoras(mh.lunes);
+    else err.textContent = data.error || 'No se pudo enviar';
+  } catch (e) { err.textContent = 'Error de conexión. Intenta de nuevo.'; }
   btn.disabled = false; btn.textContent = 'enviar a administración';
 });
 

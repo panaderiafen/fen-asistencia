@@ -1,3 +1,31 @@
+# fën asistencia · v5.4.0 (vacaciones y cierre del 25)
+
+**App:** v5.4.0 · **Apps Script:** v5.4.0 · 2 de diciembre de 2026
+Incluye todo lo de la v5.3.0 (mis horas, horario pactado y solicitudes de corrección): si no instalaste la 5.3.0, instala directamente esta.
+
+## Qué hay de nuevo
+- **Vacaciones**
+  - Tablet → mis horas → **"pedir vacaciones"**: desde, hasta y comentario. Cuenta los **días hábiles** (lunes a viernes sin feriados; el sábado es inhábil para el feriado legal). La persona puede **retirar** su pedido mientras no esté autorizado. Te llega un correo.
+  - Panel → **vacaciones**: autorizar o rechazar (con comentario). Al autorizar se descarga el **comprobante en PDF** con líneas para firmar; el RUT del trabajador se escribe a mano. Después, **"subir firmado"** (PDF, JPG o PNG hasta 8 MB): queda en la carpeta privada de Drive **"fen asistencia · comprobantes de vacaciones"** y el estado pasa a **firmada**. También se puede **anular** (con motivo).
+  - Los días de vacaciones autorizadas salen como "vacaciones" en mis horas y en el cierre, y no cuentan como inasistencia.
+- **Cierre del 25** (panel → **cierre del 25**, solo contrato; honorarios siguen igual)
+  - Del 1 al 25: lo real. Del 26 al fin de mes: el horario pactado, salvo lo que marques por día (vacaciones, permiso, licencia, libre, falta, feriado).
+  - **Ajuste del mes anterior**: compara lo que pasó de verdad con lo que se informó en el cierre anterior (horas extra, horas de menos, inasistencias, horas en feriado, bonos) y lo suma o resta. También recoge las correcciones aprobadas después del cierre.
+  - **"Cerrar el mes y descargar informe"** guarda lo informado en la hoja **cierres** y descarga el **informe para la contadora** (un PDF resumido con todas las personas). Se puede cerrar de nuevo: reemplaza al anterior, que queda como historial.
+- Hojas nuevas (se crean solas): **vacaciones** y **cierres**. Archivo nuevo en el repo: **cierre.js**.
+- En `config.js` van los datos de la empresa para el comprobante (`EMPRESA`): revísalos.
+
+## Instalar (en este orden)
+1. **Apps Script:** en la planilla real, Extensiones → Apps Script → reemplaza todo por `Code.gs` (v5.4.0) → guarda → **Implementar → Gestionar implementaciones → ✏️ → Nueva versión → Implementar**. Si Google pide permisos de nuevo (Drive, correo), acéptalos.
+2. **GitHub (repo fen-asistencia):** sube `tablet.html`, `admin.html`, `config.js`, `cierre.js` y este `README.md` (y `Code.gs` como respaldo).
+3. Recarga la tablet y el panel.
+
+## Revisar
+- [ ] El pie del panel dice **app v5.4.0**.
+- [ ] Tablet: una persona pide vacaciones de prueba → llega el correo → en el panel aparece en **vacaciones** → autorízala → se descarga el comprobante.
+- [ ] Sube un PDF de prueba como "firmado" → queda en Drive y en la tablet sale "firmada ✓". (Después puedes anularla.)
+- [ ] Panel → **cierre del 25** → elige el mes → revisa los días del 26 al fin de mes y los totales → **descargar informe sin cerrar** para mirarlo antes de cerrar de verdad.
+
 # fën asistencia · v5.3.0 (Mis horas, horario pactado y solicitudes de corrección)
 
 **App:** v5.3.0 · **Apps Script:** v5.3.0 · 2 de diciembre de 2026

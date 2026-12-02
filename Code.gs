@@ -1,5 +1,5 @@
 // ============================================================
-//  fën asistencia — Apps Script API v5.3.0  (2026-12-02)
+//  fën asistencia — Apps Script API v5.4.0  (2026-12-02)
 //
 //  Implementar como App web: ejecutar como Yo, acceso "Cualquier persona".
 //  El acceso público es necesario para que GitHub Pages pueda llamar al
@@ -23,6 +23,16 @@
 //     Nada se borra.
 //   - Bloqueo (LockService) en todas las escrituras.
 //
+//  v5.4.0: Vacaciones y cierre del 25.
+//   - Cada persona pide vacaciones desde "mis horas" (desde, hasta, comentario).
+//     Se cuentan días hábiles: lunes a viernes sin feriados (el sábado es
+//     inhábil para el feriado legal, art. 69 del Código del Trabajo).
+//     El panel autoriza o rechaza, genera el comprobante en PDF y sube el
+//     comprobante firmado y escaneado: queda en una carpeta de Drive.
+//   - Cierre del mes al día 25 (solo contrato): el panel guarda lo que se
+//     informó a la contadora (real del 1 al 25 + proyección del 26 al fin de
+//     mes) en la hoja "cierres"; el mes siguiente calcula la diferencia.
+//   Hojas nuevas (se crean solas): "vacaciones" y "cierres".
 //  v5.3.0: "Mis horas" en la tablet. Cada persona, con su PIN, ve su horario
 //   pactado, sus marcas de la semana, las horas de cada día contra lo pactado
 //   y las horas extra de la semana. Puede pedir corregir un registro o agregar
@@ -39,7 +49,7 @@
 //  Instalación (una vez): ver README.md → función instalarSeguridad().
 // ============================================================
 
-const VERSION = '5.3.0';
+const VERSION = '5.4.0';
 
 const SESION_ADMIN_DIAS   = 30;    // cuánto dura la sesión del panel en un dispositivo
 const SESION_TABLET_DIAS  = 400;   // la tablet queda autorizada ~1 año
@@ -56,6 +66,13 @@ const T = { correo: 0, nombre: 1, tipo: 2, horasSemana: 3, valorHora: 4, activo:
 // v5.3.0 · Columnas de "solicitudes" (base 0)
 const S = { id: 0, creada: 1, correo: 2, nombre: 3, registroId: 4, fecha: 5, entradaAntes: 6, salidaAntes: 7,
             entrada: 8, salida: 9, motivo: 10, estado: 11, respuesta: 12, resueltaPor: 13, resueltaEn: 14 };
+// v5.4.0 · Columnas de "vacaciones" y "cierres" (base 0)
+const V = { id: 0, creada: 1, correo: 2, nombre: 3, desde: 4, hasta: 5, dias: 6, comentario: 7, estado: 8,
+            respuesta: 9, resueltaPor: 10, resueltaEn: 11, archivoId: 12, archivoNombre: 13, subidoEn: 14 };
+const V_TITULOS = ['id', 'creada', 'correo', 'nombre', 'desde', 'hasta', 'dias_habiles', 'comentario', 'estado',
+                   'respuesta', 'resuelta_por', 'resuelta_en', 'archivo_id', 'archivo_nombre', 'subido_en'];
+const C_TITULOS = ['mes', 'cerrado_en', 'por', 'datos'];
+const ARCHIVO_MAX_BYTES = 8 * 1024 * 1024;
 const S_TITULOS = ['id', 'creada', 'correo', 'nombre', 'registroId', 'fecha', 'entrada_antes', 'salida_antes',
                    'entrada_pedida', 'salida_pedida', 'motivo', 'estado', 'respuesta', 'resuelta_por', 'resuelta_en'];
 // Columnas de "registros" (base 0)
@@ -82,6 +99,8 @@ const ACCIONES = {
   solicitarEstado:      { nivel: 'pin',     fn: solicitarEstado },
   misHoras:             { nivel: 'ver',     fn: misHoras },
   pedirCorreccion:      { nivel: 'ver',     fn: pedirCorreccion, escribe: true },
+  pedirVacaciones:      { nivel: 'ver',     fn: pedirVacaciones, escribe: true },
+  anularMisVacaciones:  { nivel: 'ver',     fn: anularMisVacaciones, escribe: true },
 
   adminDatos:           { nivel: 'admin',   fn: adminDatos },
   getRegistros:         { nivel: 'admin',   fn: getRegistros },
@@ -93,6 +112,10 @@ const ACCIONES = {
   setHorario:           { nivel: 'admin',   fn: setHorario,      escribe: true },
   listarSolicitudes:    { nivel: 'admin',   fn: listarSolicitudes },
   resolverSolicitud:    { nivel: 'admin',   fn: resolverSolicitud, escribe: true },
+  listarVacaciones:     { nivel: 'admin',   fn: () => ({ vacaciones: leerVacaciones() }) },
+  resolverVacaciones:   { nivel: 'admin',   fn: resolverVacaciones, escribe: true },
+  subirComprobante:     { nivel: 'admin',   fn: subirComprobante, escribe: true },
+  guardarCierre:        { nivel: 'admin',   fn: guardarCierre,   escribe: true },
   cambiarClaveAdmin:    { nivel: 'admin',   fn: cambiarClaveAdmin, escribe: true },
   listarDispositivos:   { nivel: 'admin',   fn: listarDispositivos },
   revocarDispositivo:   { nivel: 'admin',   fn: revocarDispositivo, escribe: true },
@@ -508,7 +531,9 @@ function adminDatos() {
                  monto: parseFloat(b[3]) || 0, concepto: String(b[4] || ''), agregadoPor: String(b[5] || '') });
   });
   const pendientes = leerSolicitudes().filter(x => x.estado === 'pendiente').length;   // v5.3.0
-  return { workers, registros, feriados, bonos, version: VERSION, solicitudesPendientes: pendientes };
+  const vacaciones = leerVacaciones();   // v5.4.0
+  return { workers, registros, feriados, bonos, version: VERSION, solicitudesPendientes: pendientes,
+           vacaciones, vacacionesPendientes: vacaciones.filter(v => v.estado === 'pedida').length, cierres: leerCierres() };
 }
 
 function getRegistros(params) {
@@ -724,7 +749,11 @@ function misHoras(p) {
   const solicitudes = leerSolicitudes().filter(x => x.email === email && (x.fecha >= lunes && x.fecha <= domingo || x.estado === 'pendiente' || x.creada.slice(0, 10) >= desde60))
     .map(x => ({ id: x.id, registroId: x.registroId, fecha: x.fecha, entradaAntes: x.entradaAntes, salidaAntes: x.salidaAntes,
                  entrada: x.entrada, salida: x.salida, motivo: x.motivo, estado: x.estado, respuesta: x.respuesta }));
-  const feriados = obtenerFeriados(SpreadsheetApp.getActiveSpreadsheet()).filter(f => f >= lunes && f <= domingo);
+  const todosFeriados = obtenerFeriados(SpreadsheetApp.getActiveSpreadsheet());
+  const feriados = todosFeriados.filter(f => f >= lunes && f <= domingo);
+  const desde400 = sumarDias(hoy, -400);
+  const vacaciones = leerVacaciones().filter(v => v.email === email && (v.hasta >= desde400 || v.estado === 'pedida'))
+    .map(v => ({ id: v.id, desde: v.desde, hasta: v.hasta, dias: v.dias, comentario: v.comentario, estado: v.estado, respuesta: v.respuesta }));
 
   // Permiso para seguir mirando (10 min). El permiso para marcar (2 min) no se alarga.
   const verToken = p.verToken && leerVerToken(p.verToken) === email ? p.verToken : tokenAleatorio();
@@ -735,6 +764,7 @@ function misHoras(p) {
     persona: { nombre: String(t[T.nombre]), tipo: String(t[T.tipo]), horasSemana: parseFloat(t[T.horasSemana]) || 0,
                diasLaborales: t[T.dias] ? String(t[T.dias]) : 'L-V', horario: leerHorario(t[T.horario]) },
     lunes, domingo, hoy, lunesMinimo: minimo, lunesHoy, registros, solicitudes, feriados,
+    vacaciones, feriadosProximos: todosFeriados.filter(f => f >= sumarDias(hoy, -30)),
   };
 }
 
@@ -819,6 +849,168 @@ function resolverSolicitud(params, ses) {
   const h = hojaSolicitudes();
   h.getRange(sol.fila, S.estado + 1, 1, 4).setValues([[estado, respuesta, ses ? ses.nombre || ses.rol : 'admin', ahora]]);
   return { success: true, estado };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  v5.4.0 · Vacaciones
+// ═══════════════════════════════════════════════════════════
+//  Estados: pedida → autorizada → firmada (con el comprobante escaneado),
+//  o rechazada / anulada. Una vacación autorizada o firmada justifica esos días
+//  (no son inasistencia) en "mis horas" y en el cierre.
+
+function hojaVacaciones() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let h = ss.getSheetByName('vacaciones');
+  if (!h) { h = ss.insertSheet('vacaciones'); h.appendRow(V_TITULOS); h.getRange('A:Z').setNumberFormat('@'); }
+  return h;
+}
+
+function leerVacaciones() {
+  const h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('vacaciones');
+  if (!h) return [];
+  return h.getDataRange().getValues().slice(1).filter(r => r[V.id] !== '').map((r, i) => ({
+    fila: i + 2, id: String(r[V.id]), creada: String(r[V.creada]), email: String(r[V.correo]), nombre: String(r[V.nombre]),
+    desde: formatDate(r[V.desde]), hasta: formatDate(r[V.hasta]), dias: Number(r[V.dias]) || 0,
+    comentario: String(r[V.comentario] || ''), estado: String(r[V.estado] || 'pedida'), respuesta: String(r[V.respuesta] || ''),
+    resueltaPor: String(r[V.resueltaPor] || ''), resueltaEn: String(r[V.resueltaEn] || ''),
+    archivoId: String(r[V.archivoId] || ''), archivoNombre: String(r[V.archivoNombre] || ''), subidoEn: String(r[V.subidoEn] || ''),
+  }));
+}
+
+// Días hábiles para el feriado legal: lunes a viernes, sin feriados.
+function diasHabiles(desde, hasta, feriados) {
+  let n = 0, f = desde;
+  while (f <= hasta) {
+    const dow = new Date(f + 'T12:00:00').getDay();
+    if (dow >= 1 && dow <= 5 && feriados.indexOf(f) === -1) n++;
+    f = sumarDias(f, 1);
+  }
+  return n;
+}
+
+const VAC_VIGENTE = e => e === 'pedida' || e === 'autorizada' || e === 'firmada';
+
+function pedirVacaciones(p) {
+  const email = p._email;
+  const trab = buscarTrabajador(email);
+  if (!trab) return { error: 'Trabajador no encontrado' };
+  const desde = String(p.desde || ''), hasta = String(p.hasta || '');
+  if (!FECHA_RE.test(desde) || !FECHA_RE.test(hasta)) return { error: 'Elige la fecha de inicio y de término.' };
+  if (hasta < desde) return { error: 'La fecha de término debe ser igual o después de la de inicio.' };
+  const hoy = formatDate(new Date());
+  if (desde < sumarDias(hoy, -7)) return { error: 'Esas fechas ya pasaron: habla con el administrador.' };
+  if (hasta > sumarDias(desde, 60)) return { error: 'Pide máximo 60 días corridos por solicitud.' };
+  const dias = diasHabiles(desde, hasta, obtenerFeriados(SpreadsheetApp.getActiveSpreadsheet()));
+  if (!dias) return { error: 'Entre esas fechas no hay días hábiles (lunes a viernes sin feriados).' };
+  const choca = leerVacaciones().find(v => v.email === email && VAC_VIGENTE(v.estado) && v.desde <= hasta && v.hasta >= desde);
+  if (choca) return { error: 'Ya tienes vacaciones ' + choca.estado + 's que se cruzan con esas fechas (' + choca.desde + ' a ' + choca.hasta + ').' };
+  const comentario = String(p.comentario || '').trim().slice(0, 300);
+  const id = 'vac-' + Date.now() + '-' + tokenAleatorio().slice(0, 6);
+  const nombre = String(trab.valores[T.nombre]);
+  hojaVacaciones().appendRow([id, new Date().toISOString(), email, nombre, desde, hasta, String(dias), comentario, 'pedida', '', '', '', '', '', '']);
+  try {
+    MailApp.sendEmail(CORREO_ADMIN, '[fen] Solicitud de vacaciones - ' + nombre,
+      nombre + ' pide vacaciones del ' + desde + ' al ' + hasta + ' (' + dias + ' días hábiles).' +
+      (comentario ? '\n\nComentario: ' + comentario : '') + '\n\nRevísala en el panel de Asistencia → vacaciones.\n\n- fen asistencia');
+  } catch (e) { /* la solicitud igual queda guardada */ }
+  return { success: true, id, dias };
+}
+
+// La persona puede retirar su propia solicitud mientras no esté autorizada.
+function anularMisVacaciones(p) {
+  const v = leerVacaciones().find(x => x.id === String(p.id));
+  if (!v || v.email !== p._email) return { error: 'Solicitud no encontrada' };
+  if (v.estado !== 'pedida') return { error: 'Ya fue ' + v.estado + ': para cambiarla habla con el administrador.' };
+  hojaVacaciones().getRange(v.fila, V.estado + 1, 1, 4).setValues([['anulada', 'retirada por la persona', v.nombre, formatDate(new Date()) + ' ' + formatTime(new Date())]]);
+  return { success: true };
+}
+
+// accion: 'autorizar' | 'rechazar' | 'anular' (anular sirve también para una ya autorizada o firmada)
+function resolverVacaciones(params, ses) {
+  const v = leerVacaciones().find(x => x.id === String(params.id));
+  if (!v) return { error: 'Solicitud no encontrada' };
+  const comentario = String(params.comentario || '').trim().slice(0, 300);
+  let estado;
+  if (params.accion === 'autorizar') {
+    if (v.estado !== 'pedida') return { error: 'Esa solicitud ya está ' + v.estado + '.' };
+    estado = 'autorizada';
+  } else if (params.accion === 'rechazar') {
+    if (v.estado !== 'pedida') return { error: 'Esa solicitud ya está ' + v.estado + '.' };
+    if (!comentario) return { error: 'Escribe por qué la rechazas: la persona lo verá.' };
+    estado = 'rechazada';
+  } else if (params.accion === 'anular') {
+    if (!VAC_VIGENTE(v.estado)) return { error: 'Esa solicitud ya está ' + v.estado + '.' };
+    if (!comentario) return { error: 'Escribe por qué se anula: la persona lo verá.' };
+    estado = 'anulada';
+  } else return { error: 'Acción inválida' };
+  hojaVacaciones().getRange(v.fila, V.estado + 1, 1, 4).setValues([[estado, comentario, ses ? ses.nombre || ses.rol : 'admin', formatDate(new Date()) + ' ' + formatTime(new Date())]]);
+  registrarHistorial('vacaciones:' + estado, v.id, { estado: v.estado }, { estado, desde: v.desde, hasta: v.hasta, comentario }, ses);
+  return { success: true, estado };
+}
+
+function carpetaComprobantes() {
+  const id = props().getProperty('CARPETA_VAC');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { /* se borró: se crea otra */ } }
+  const c = DriveApp.createFolder('fen asistencia · comprobantes de vacaciones');
+  props().setProperty('CARPETA_VAC', c.getId());
+  return c;
+}
+
+// El comprobante firmado y escaneado (PDF, JPG o PNG) queda en Drive, privado, en la carpeta de arriba.
+function subirComprobante(params, ses) {
+  const v = leerVacaciones().find(x => x.id === String(params.id));
+  if (!v) return { error: 'Solicitud no encontrada' };
+  if (v.estado !== 'autorizada' && v.estado !== 'firmada') return { error: 'Primero autoriza la solicitud.' };
+  const mime = String(params.mime || '');
+  if (['application/pdf', 'image/jpeg', 'image/png'].indexOf(mime) === -1) return { error: 'Sube un PDF, JPG o PNG.' };
+  let bytes;
+  try { bytes = Utilities.base64Decode(String(params.base64 || '')); } catch (e) { return { error: 'El archivo llegó dañado. Intenta de nuevo.' }; }
+  if (!bytes.length) return { error: 'El archivo está vacío.' };
+  if (bytes.length > ARCHIVO_MAX_BYTES) return { error: 'El archivo pesa más de 8 MB: escanéalo en menor calidad.' };
+  const ext = mime === 'application/pdf' ? 'pdf' : mime === 'image/png' ? 'png' : 'jpg';
+  const nombreArchivo = 'vacaciones_' + v.nombre.replace(/[^a-zA-Z0-9áéíóúñÁÉÍÓÚÑ]+/g, '_') + '_' + v.desde + '_a_' + v.hasta + '.' + ext;
+  const archivo = carpetaComprobantes().createFile(Utilities.newBlob(bytes, mime, nombreArchivo));
+  if (v.archivoId) { try { DriveApp.getFileById(v.archivoId).setTrashed(true); } catch (e) { /* ya no estaba */ } }
+  hojaVacaciones().getRange(v.fila, V.estado + 1).setValue('firmada');
+  hojaVacaciones().getRange(v.fila, V.archivoId + 1, 1, 3).setValues([[archivo.getId(), nombreArchivo, formatDate(new Date()) + ' ' + formatTime(new Date())]]);
+  registrarHistorial('vacaciones:firmada', v.id, { archivo: v.archivoId }, { archivo: archivo.getId() }, ses);
+  return { success: true, archivoId: archivo.getId(), url: archivo.getUrl() };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  v5.4.0 · Cierre del mes (contrato) al día 25
+// ═══════════════════════════════════════════════════════════
+//  El panel calcula y envía lo que se informó a la contadora. Se guarda tal
+//  cual (una fila por cierre; si se cierra de nuevo el mismo mes, manda la
+//  última fila y las anteriores quedan como historial).
+
+function leerCierres() {
+  const h = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('cierres');
+  if (!h) return [];
+  const porMes = {};
+  h.getDataRange().getValues().slice(1).forEach(r => {
+    const mes = String(r[0] || '');
+    if (!/^\d{4}-\d{2}$/.test(mes)) return;
+    let datos = null;
+    try { datos = JSON.parse(String(r[3] || 'null')); } catch (e) { datos = null; }
+    porMes[mes] = { mes, cerradoEn: String(r[1] || ''), por: String(r[2] || ''), datos };   // la última fila del mes manda
+  });
+  return Object.keys(porMes).sort().slice(-6).map(k => porMes[k]);
+}
+
+function guardarCierre(params, ses) {
+  const mes = String(params.mes || '');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) return { error: 'Mes inválido' };
+  const datos = params.datos;
+  if (!datos || typeof datos !== 'object' || !Array.isArray(datos.personas)) return { error: 'Faltan los datos del cierre' };
+  const texto = JSON.stringify(datos);
+  if (texto.length > 45000) return { error: 'El cierre es demasiado grande para guardarlo en una celda.' };
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let h = ss.getSheetByName('cierres');
+  if (!h) { h = ss.insertSheet('cierres'); h.appendRow(C_TITULOS); h.getRange('A:A').setNumberFormat('@'); }
+  const cuando = formatDate(new Date()) + ' ' + formatTime(new Date());
+  h.appendRow([mes, cuando, ses ? ses.nombre || ses.rol : 'admin', texto]);
+  return { success: true, mes, cerradoEn: cuando };
 }
 
 // ═══════════════════════════════════════════════════════════

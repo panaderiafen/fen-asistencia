@@ -1,12 +1,14 @@
-// fën asistencia — configuración pública (v5.3.0)
+// fën asistencia — configuración pública (v5.4.0)
 // Este archivo es público en GitHub Pages: aquí NO va ninguna clave.
 // La contraseña del panel y los PIN se revisan en el Apps Script.
 const FEN_CONFIG = {
-  VERSION:          '5.3.0',
+  VERSION:          '5.4.0',
   SPREADSHEET_ID:   '1pJFTUSL47jIKjXmBTiG1xrGNTm2gKPe_hdPCgfiqhBU', // solo para el botón "abrir Google Sheets"; la planilla queda privada
   APPS_SCRIPT_URL:  'https://script.google.com/macros/s/AKfycbxiePnuf-lVZYeSipFgRLjFZpukCF78j4Bl6aQsQt6bkDOznOZXXsIi9YntXM0b101F/exec',
   BHE_DESCUENTO:    0.1525,
   FERIADO_MULTIPLICADOR: 1.5,
+  // v5.4.0 · Datos del empleador para el comprobante de vacaciones (datos públicos de la empresa; el RUT del trabajador se escribe a mano)
+  EMPRESA: { nombre: 'Servicios de Alimentación Emmanuel Velásquez Palma E.I.R.L.', rut: '77.087.176-K', ciudad: 'Concepción' },
 };
 
 // Llamada al script: POST con JSON. Agrega la sesión guardada en este
