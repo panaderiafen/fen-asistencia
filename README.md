@@ -1,3 +1,18 @@
+# fën asistencia · v5.6.1 (fecha de las solicitudes en hora de Chile)
+
+**App:** v5.6.1 · **Apps Script:** v5.6.0 (sin cambios) · 1 de diciembre de 2026
+
+## Qué cambia
+- En el panel, "pedida …" de las solicitudes de corrección y de vacaciones muestra la fecha y hora de Chile (por ejemplo "pedida 01-12-2026 22:26"). Antes salía la fecha en horario universal: lo pedido después de las 21:00 aparecía con el día siguiente. El comprobante de vacaciones también usa la fecha de Chile.
+- Solo cambian `admin.html` y `config.js`. No hay que tocar Apps Script.
+
+## Instalar
+- **GitHub (repo fen-asistencia):** sube `admin.html`, `config.js` y este `README.md`.
+
+## Revisar
+- [ ] El pie del panel dice **app v5.6.1**.
+- [ ] La solicitud de Camila dice "pedida 01-12-2026 22:26".
+
 # fën asistencia · v5.6.0 (aviso de turno abierto)
 
 **App:** v5.6.0 · **Apps Script:** v5.6.0 · 1 de diciembre de 2026

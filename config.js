@@ -1,8 +1,8 @@
-// fën asistencia — configuración pública (v5.6.0)
+// fën asistencia — configuración pública (v5.6.1)
 // Este archivo es público en GitHub Pages: aquí NO va ninguna clave.
 // La contraseña del panel y los PIN se revisan en el Apps Script.
 const FEN_CONFIG = {
-  VERSION:          '5.6.0',
+  VERSION:          '5.6.1',
   SPREADSHEET_ID:   '1pJFTUSL47jIKjXmBTiG1xrGNTm2gKPe_hdPCgfiqhBU', // solo para el botón "abrir Google Sheets"; la planilla queda privada
   APPS_SCRIPT_URL:  'https://script.google.com/macros/s/AKfycbxiePnuf-lVZYeSipFgRLjFZpukCF78j4Bl6aQsQt6bkDOznOZXXsIi9YntXM0b101F/exec',
   BHE_DESCUENTO:    0.1525,
