@@ -2291,20 +2291,23 @@ const PDF = (() => {
     const cambio = x => x.registroId
       ? `<s>${esc(x.entradaAntes)} – ${esc(x.salidaAntes || 'sin salida')}</s> → <b>${esc(x.entrada)} – ${esc(x.salida)}</b>`
       : `día sin marca → <b>${esc(x.entrada)} – ${esc(x.salida)}</b>`;
+    // v5.7.0 · Cambio de tipo de día (ordinaria / feriado)
+    const cambioJ = x => x.jornada && x.jornada !== x.jornadaAntes ? ` · día: ${x.jornadaAntes ? `<s>${esc(x.jornadaAntes)}</s> → ` : ''}<b>${esc(x.jornada)}</b>` : '';
     cont.innerHTML = pend.length ? pend.map(x => `<div class="sol-card" data-sol="${esc(x.id)}">
         <div class="sol-cab"><b>${esc(x.nombre)} · ${esc(fechaSol(x.fecha))}</b><span>pedida ${esc(enChile(x.creada))}</span></div>
-        <div class="sol-cambio">${cambio(x)}</div>
+        <div class="sol-cambio">${cambio(x)}${cambioJ(x)}</div>
         <div class="sol-motivo">${esc(x.motivo)}</div>
         <div class="sol-form">
           <div><label>entrada</label><input type="time" data-campo="entrada" value="${esc(x.entrada)}"></div>
           <div><label>salida</label><input type="time" data-campo="salida" value="${esc(x.salida)}"></div>
+          <div><label>tipo de día</label><select data-campo="jornada"><option value="ordinaria" ${(x.jornada || x.jornadaAntes || 'ordinaria') === 'ordinaria' ? 'selected' : ''}>ordinaria</option><option value="feriado" ${(x.jornada || x.jornadaAntes) === 'feriado' ? 'selected' : ''}>feriado</option></select></div>
           <div><label>comentario (obligatorio si rechazas)</label><input type="text" data-campo="comentario" maxlength="300" placeholder="la persona lo verá en la tablet"></div>
         </div>
         <div class="sol-botones"><button class="btn-primary" data-resolver="1">aprobar y corregir</button><button class="btn-secondary" data-resolver="0">rechazar</button><span class="pin-msg" data-msg></span></div>
       </div>`).join('') : '<p class="empty-state">no hay solicitudes pendientes</p>';
     document.getElementById('sol-resueltas').innerHTML = res.length ? res.map(x => `<div class="record-row">
         <span class="record-date">${esc(x.nombre)}</span><span>${esc(fechaSol(x.fecha))}</span>
-        <span class="record-times">${cambio(x)}${x.respuesta ? ' · ' + esc(x.respuesta) : ''}</span>
+        <span class="record-times">${cambio(x)}${cambioJ(x)}${x.respuesta ? ' · ' + esc(x.respuesta) : ''}</span>
         <span class="sol-estado ${esc(x.estado)}">${esc(x.estado)}</span></div>`).join('') : '<p class="empty-state">todavía no hay</p>';
     cont.querySelectorAll('[data-resolver]').forEach(b => b.addEventListener('click', async () => {
       const card = b.closest('.sol-card'), msg = card.querySelector('[data-msg]'), v = c => card.querySelector(`[data-campo="${c}"]`).value.trim();
@@ -2313,7 +2316,7 @@ const PDF = (() => {
       card.querySelectorAll('button').forEach(x => x.disabled = true);
       msg.style.color = 'var(--text-muted)'; msg.textContent = aprobar ? 'corrigiendo...' : 'guardando...';
       try {
-        const r = await api('resolverSolicitud', { id: card.dataset.sol, aprobar, entrada: v('entrada'), salida: v('salida'), comentario: v('comentario') });
+        const r = await api('resolverSolicitud', { id: card.dataset.sol, aprobar, entrada: v('entrada'), salida: v('salida'), jornada: v('jornada'), comentario: v('comentario') });
         if (r.success) { await cargarSolicitudes(); return; }
         msg.style.color = 'var(--warning)'; msg.textContent = r.error || 'error';
       } catch (e) { msg.style.color = 'var(--warning)'; msg.textContent = 'error de conexión'; }

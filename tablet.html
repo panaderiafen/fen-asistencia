@@ -410,6 +410,8 @@
       cursor: pointer; font-family: inherit; width: 100%; max-width: 480px;
     }
     .btn-mis-horas:active { transform: scale(0.98); }
+.corr-jornada { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap; }
+    .corr-jornada-tit { font-size: 13px; color: #666; margin-right: 4px; }
     .screen-mishoras, .screen-correccion {
       padding: 1.25rem 2rem 2rem; gap: 1rem; overflow-y: auto; -webkit-overflow-scrolling: touch;
       touch-action: pan-y; overscroll-behavior: contain; min-height: 0; align-items: center;
@@ -596,6 +598,11 @@
     <div class="corr-campos">
       <div><label for="corr-entrada">entrada correcta</label><input type="time" id="corr-entrada" /></div>
       <div><label for="corr-salida">salida correcta</label><input type="time" id="corr-salida" /></div>
+    </div>
+    <div class="corr-jornada" role="radiogroup" aria-label="el día era">
+      <span class="corr-jornada-tit">el día era</span>
+      <button type="button" class="jornada-btn" data-corr-j="ordinaria">ordinaria</button>
+      <button type="button" class="jornada-btn" data-corr-j="feriado">feriado 🎉</button>
     </div>
     <div class="corr-motivo"><label for="corr-motivo">motivo (obligatorio)</label><textarea id="corr-motivo" maxlength="300" placeholder="por ejemplo: olvidé marcar la salida"></textarea></div>
     <p class="pin-error" id="corr-error"></p>
@@ -1087,10 +1094,13 @@ let corr = null;
 function abrirCorreccion(reg, fecha) {
   mhTocar();
   const f = reg ? reg.fecha : fecha, tramo = (mh.persona.horario || {})[diaSemana(f)] || '';
-  corr = { registroId: reg ? reg.id : '', fecha: f };
+  // v5.7.0: el tipo de día (ordinaria / feriado) también se puede corregir
+  const jIni = reg ? (reg.jornada === 'feriado' ? 'feriado' : 'ordinaria') : (((mh && mh.feriados) || []).includes(f) ? 'feriado' : 'ordinaria');
+  corr = { registroId: reg ? reg.id : '', fecha: f, jornada: jIni, jornadaAntes: reg ? jIni : '' };
+  marcarCorrJornada(jIni);
   document.getElementById('corr-titulo').textContent = (reg ? 'corregir ' : 'me falta el ') + fechaLarga(f);
   document.getElementById('corr-antes').textContent = reg
-    ? `Quedó registrado: ${reg.entrada} – ${reg.salida || 'sin salida'}. Escribe las horas correctas.`
+    ? `Quedó registrado: ${reg.entrada} – ${reg.salida || 'sin salida'}${reg.jornada === 'feriado' ? ' (feriado)' : ' (ordinaria)'}. Corrige las horas o el tipo de día.`
     : 'Este día no tiene marca. Escribe a qué hora entraste y saliste.';
   document.getElementById('corr-entrada').value = reg ? reg.entrada : tramo.slice(0, 5);
   document.getElementById('corr-salida').value = reg ? (reg.salida || tramo.slice(6)) : tramo.slice(6);
@@ -1103,6 +1113,8 @@ document.getElementById('btn-mis-horas').addEventListener('click', () => { mh = 
 document.getElementById('btn-mh-salir').addEventListener('click', mhCerrar);
 document.getElementById('mh-ant').addEventListener('click', () => mh && abrirMisHoras(fechaDe(mh.lunes, -7)));
 document.getElementById('mh-sig').addEventListener('click', () => mh && abrirMisHoras(fechaDe(mh.lunes, 7)));
+function marcarCorrJornada(j) { document.querySelectorAll('[data-corr-j]').forEach(b => { const on = b.dataset.corrJ === j; b.classList.toggle('active', on); b.setAttribute('aria-checked', on ? 'true' : 'false'); }); }
+document.querySelectorAll('[data-corr-j]').forEach(b => b.addEventListener('click', () => { if (!corr) return; corr.jornada = b.dataset.corrJ; marcarCorrJornada(corr.jornada); mhTocar(); }));
 document.getElementById('btn-corr-cancelar').addEventListener('click', () => { showScreen('screen-mishoras'); mhTocar(); });
 document.getElementById('btn-corr-enviar').addEventListener('click', async () => {
   const btn = document.getElementById('btn-corr-enviar'), err = document.getElementById('corr-error');
@@ -1113,7 +1125,7 @@ document.getElementById('btn-corr-enviar').addEventListener('click', async () =>
   if (motivo.length < 5) { err.textContent = 'Escribe el motivo.'; return; }
   btn.disabled = true; btn.textContent = 'enviando…'; err.textContent = '';
   try {
-    const data = await api('pedirCorreccion', { verToken, registroId: corr.registroId, fecha: corr.fecha, entrada, salida, motivo });
+    const data = await api('pedirCorreccion', { verToken, registroId: corr.registroId, fecha: corr.fecha, entrada, salida, motivo, jornada: corr.jornada });
     if (data.code === 'pin') { mhCerrar(); return; }
     if (data.success) { await abrirMisHoras(mh.lunes); }
     else err.textContent = data.error || 'No se pudo enviar';

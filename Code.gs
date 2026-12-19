@@ -60,7 +60,7 @@
 //  Instalación (una vez): ver README.md → función instalarSeguridad().
 // ============================================================
 
-const VERSION = '5.6.0';
+const VERSION = '5.7.0';   // v5.7.0: la corrección también puede pedir el tipo de día (ordinaria / feriado)
 
 const SESION_ADMIN_DIAS   = 30;    // cuánto dura la sesión del panel en un dispositivo
 const SESION_TABLET_DIAS  = 400;   // la tablet queda autorizada ~1 año
@@ -77,7 +77,8 @@ const T = { correo: 0, nombre: 1, tipo: 2, horasSemana: 3, valorHora: 4, activo:
 // v5.5.0 · Columna K "jornada": JSON { ingreso, saldoInicial, saldoDesde, origen, en } que envía Sistema Fën
 // v5.3.0 · Columnas de "solicitudes" (base 0)
 const S = { id: 0, creada: 1, correo: 2, nombre: 3, registroId: 4, fecha: 5, entradaAntes: 6, salidaAntes: 7,
-            entrada: 8, salida: 9, motivo: 10, estado: 11, respuesta: 12, resueltaPor: 13, resueltaEn: 14 };
+            entrada: 8, salida: 9, motivo: 10, estado: 11, respuesta: 12, resueltaPor: 13, resueltaEn: 14,
+            jornadaAntes: 15, jornada: 16 };   // v5.7.0: tipo de jornada (ordinaria / feriado) antes y pedido
 // v5.4.0 · Columnas de "vacaciones" y "cierres" (base 0)
 const V = { id: 0, creada: 1, correo: 2, nombre: 3, desde: 4, hasta: 5, dias: 6, comentario: 7, estado: 8,
             respuesta: 9, resueltaPor: 10, resueltaEn: 11, archivoId: 12, archivoNombre: 13, subidoEn: 14 };
@@ -86,7 +87,8 @@ const V_TITULOS = ['id', 'creada', 'correo', 'nombre', 'desde', 'hasta', 'dias_h
 const C_TITULOS = ['mes', 'cerrado_en', 'por', 'datos'];
 const ARCHIVO_MAX_BYTES = 8 * 1024 * 1024;
 const S_TITULOS = ['id', 'creada', 'correo', 'nombre', 'registroId', 'fecha', 'entrada_antes', 'salida_antes',
-                   'entrada_pedida', 'salida_pedida', 'motivo', 'estado', 'respuesta', 'resuelta_por', 'resuelta_en'];
+                   'entrada_pedida', 'salida_pedida', 'motivo', 'estado', 'respuesta', 'resuelta_por', 'resuelta_en',
+                   'jornada_antes', 'jornada_pedida'];
 // Columnas de "registros" (base 0)
 const R = { id: 0, correo: 1, nombre: 2, fecha: 3, entrada: 4, salida: 5, jornada: 6, horas: 7, obs: 8, ingresadoPor: 9 };
 
@@ -810,6 +812,8 @@ function hojaSolicitudes() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let h = ss.getSheetByName('solicitudes');
   if (!h) { h = ss.insertSheet('solicitudes'); h.appendRow(S_TITULOS); h.getRange('A:Z').setNumberFormat('@'); }
+  // v5.7.0: una hoja de antes no tiene los títulos de las columnas de jornada
+  else if (h.getLastColumn() < S_TITULOS.length) h.getRange(1, S.jornadaAntes + 1, 1, 2).setValues([[S_TITULOS[S.jornadaAntes], S_TITULOS[S.jornada]]]);
   return h;
 }
 
@@ -824,6 +828,7 @@ function leerSolicitudes() {
     entrada: formatTime(r[S.entrada]), salida: formatTime(r[S.salida]), motivo: String(r[S.motivo] || ''),
     estado: String(r[S.estado] || 'pendiente'), respuesta: String(r[S.respuesta] || ''),
     resueltaPor: String(r[S.resueltaPor] || ''), resueltaEn: String(r[S.resueltaEn] || ''),
+    jornadaAntes: String(r[S.jornadaAntes] || ''), jornada: String(r[S.jornada] || ''),   // v5.7.0
   }));
 }
 
@@ -900,7 +905,9 @@ function pedirCorreccion(p) {
   if (!HORA_RE.test(p.salida || '')) return { error: 'Escribe la hora de salida correcta.' };
   if (calcHoras(p.entrada, p.salida) <= 0) return { error: 'La salida debe ser después de la entrada.' };
 
-  let fecha, entradaAntes = '', salidaAntes = '', registroId = '';
+  // v5.7.0 · También se puede pedir que el día quede como ordinaria o feriado
+  const jornadaPedida = p.jornada === 'feriado' ? 'feriado' : p.jornada === 'ordinaria' ? 'ordinaria' : '';
+  let fecha, entradaAntes = '', salidaAntes = '', registroId = '', jornadaAntes = '';
   if (p.registroId) {
     const data = hoja('registros').getDataRange().getValues();
     let fila = null;
@@ -910,7 +917,8 @@ function pedirCorreccion(p) {
     fecha = formatDate(fila[R.fecha]);
     entradaAntes = formatTime(fila[R.entrada]);
     salidaAntes = fila[R.salida] !== '' ? formatTime(fila[R.salida]) : '';
-    if (entradaAntes === p.entrada && salidaAntes === p.salida) return { error: 'Las horas son iguales a las registradas: cambia la que está mal.' };
+    jornadaAntes = String(fila[R.jornada] || 'ordinaria') === 'feriado' ? 'feriado' : 'ordinaria';
+    if (entradaAntes === p.entrada && salidaAntes === p.salida && (!jornadaPedida || jornadaPedida === jornadaAntes)) return { error: 'Es igual a lo registrado: cambia la hora o el tipo de día que está mal.' };
   } else {
     fecha = String(p.fecha || '');
     if (!FECHA_RE.test(fecha)) return { error: 'Fecha inválida' };
@@ -925,11 +933,11 @@ function pedirCorreccion(p) {
   const id = 'sol-' + Date.now() + '-' + tokenAleatorio().slice(0, 6);   // único aunque lleguen dos en el mismo instante
   const nombre = String(trab.valores[T.nombre]);
   hojaSolicitudes().appendRow([id, new Date().toISOString(), email, nombre, registroId, fecha, entradaAntes, salidaAntes,
-                               p.entrada, p.salida, motivo, 'pendiente', '', '', '']);
+                               p.entrada, p.salida, motivo, 'pendiente', '', '', '', jornadaAntes, jornadaPedida]);
   try {
     MailApp.sendEmail(CORREO_ADMIN, '[fen] Solicitud de corrección - ' + nombre + ' - ' + fecha,
       nombre + ' pide ' + (registroId ? 'corregir su registro del ' + fecha + ' (' + entradaAntes + ' – ' + (salidaAntes || 'sin salida') + ')' : 'agregar el día ' + fecha) +
-      ' a ' + p.entrada + ' – ' + p.salida + '.\n\nMotivo: ' + motivo + '\n\nRevísala en el panel de Asistencia → solicitudes.\n\n- fen asistencia');
+      ' a ' + p.entrada + ' – ' + p.salida + (jornadaPedida && jornadaPedida !== jornadaAntes ? ' (día ' + jornadaPedida + (jornadaAntes ? ', antes ' + jornadaAntes : '') + ')' : '') + '.\n\nMotivo: ' + motivo + '\n\nRevísala en el panel de Asistencia → solicitudes.\n\n- fen asistencia');
   } catch (e) { /* si el correo falla, la solicitud igual queda guardada */ }
   return { success: true, id };
 }
@@ -955,14 +963,18 @@ function resolverSolicitud(params, ses) {
       const data = hoja('registros').getDataRange().getValues();
       let jornada = 'ordinaria';
       for (let i = 1; i < data.length; i++) if (String(data[i][R.id]) === sol.registroId) { jornada = String(data[i][R.jornada]) || 'ordinaria'; break; }
+      // v5.7.0: lo que el administrador deja al aprobar; si no, lo que pidió la persona; si no, como estaba
+      jornada = ['ordinaria', 'feriado'].includes(params.jornada) ? params.jornada : (sol.jornada || jornada);
       r = editarRegistro({ id: sol.registroId, entrada, salida, jornada }, ses);
     } else {
-      r = agregarRegistro({ email: sol.email, fecha: sol.fecha, entrada, salida, jornada: params.jornada === 'feriado' ? 'feriado' : 'ordinaria' }, ses);
+      const jornada = ['ordinaria', 'feriado'].includes(params.jornada) ? params.jornada : (sol.jornada === 'feriado' ? 'feriado' : 'ordinaria');
+      r = agregarRegistro({ email: sol.email, fecha: sol.fecha, entrada, salida, jornada }, ses);
     }
     if (!r || !r.success) return { error: (r && r.error) || 'No se pudo corregir el registro' };
     estado = 'aprobada';
     const h = hojaSolicitudes();
     h.getRange(sol.fila, S.entrada + 1, 1, 2).setValues([[entrada, salida]]);
+    if (['ordinaria', 'feriado'].includes(params.jornada)) h.getRange(sol.fila, S.jornada + 1).setValue(params.jornada);   // v5.7.0
   } else {
     if (!respuesta) return { error: 'Escribe por qué la rechazas: la persona lo verá.' };
     estado = 'rechazada';
